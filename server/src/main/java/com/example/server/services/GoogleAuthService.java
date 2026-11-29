@@ -111,5 +111,4 @@ public class GoogleAuthService {
 		Object value = payload.get(name);
 		return value instanceof String stringValue ? stringValue : null;
 	}
-
 }

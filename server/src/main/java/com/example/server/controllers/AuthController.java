@@ -1,13 +1,13 @@
 package com.example.server.controllers;
 
-import com.example.server.services.AuthService;
-import com.example.server.services.GoogleAuthService;
 import com.example.server.auth.dto.AuthResponse;
 import com.example.server.auth.dto.GoogleAuthRequest;
 import com.example.server.auth.dto.LoginRequest;
 import com.example.server.auth.dto.RegisterRequest;
-import org.springframework.web.bind.annotation.PostMapping;
+import com.example.server.services.AuthService;
+import com.example.server.services.GoogleAuthService;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 

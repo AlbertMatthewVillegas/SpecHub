@@ -1,7 +1,135 @@
+export type AuthUser = {
+  id: string
+  email: string
+  name: string | null
+}
+
+type AuthResponse = {
+  accessToken: string
+  user: AuthUser
+}
+
+type LoginCredentials = {
+  email: string
+  password: string
+}
+
+type RegistrationCredentials = LoginCredentials & {
+  name: string
+}
+
+type AuthEndpoint = 'login' | 'register' | 'google'
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
+const accessTokenKey = 'spechub_access_token'
+const userKey = 'spechub_user'
+
+function isAuthUser(value: unknown): value is AuthUser {
+  return typeof value === 'object'
+    && value !== null
+    && 'id' in value
+    && typeof value.id === 'string'
+    && 'email' in value
+    && typeof value.email === 'string'
+    && 'name' in value
+    && (typeof value.name === 'string' || value.name === null)
+}
+
+function isAuthResponse(value: unknown): value is AuthResponse {
+  if (typeof value !== 'object' || value === null || !('accessToken' in value) || !('user' in value)) {
+    return false
+  }
+
+  return typeof value.accessToken === 'string'
+    && value.accessToken.length > 0
+    && isAuthUser(value.user)
+}
+
+function clearStoredAuth() {
+  sessionStorage.removeItem(accessTokenKey)
+  sessionStorage.removeItem(userKey)
+}
+
+function getAuthError(endpoint: AuthEndpoint, status: number) {
+  if (status === 401) {
+    return endpoint === 'google'
+      ? 'Google sign-in failed. Please try again.'
+      : 'Invalid email or password.'
+  }
+  if (status === 409) {
+    return 'An account already exists for this email.'
+  }
+  if (status === 400) {
+    return 'Please check the information you entered.'
+  }
+  return endpoint === 'google'
+    ? 'Unable to complete Google sign-in. Please try again.'
+    : 'Unable to authenticate. Please try again.'
+}
+
+async function requestAuth(endpoint: AuthEndpoint, body: object): Promise<AuthResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/auth/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+  if (!response.ok) {
+    throw new Error(getAuthError(endpoint, response.status))
+  }
+
+  const result: unknown = await response.json()
+  if (!isAuthResponse(result)) {
+    throw new Error('The server returned an invalid sign-in response.')
+  }
+
+  sessionStorage.setItem(accessTokenKey, result.accessToken)
+  sessionStorage.setItem(userKey, JSON.stringify(result.user))
+  return result
+}
+
 const authService = {
-  login: (): void => undefined,
-  register: (): void => undefined,
-  logout: (): void => undefined,
+  login: (credentials: LoginCredentials) => requestAuth('login', credentials),
+  register: (credentials: RegistrationCredentials) => requestAuth('register', credentials),
+  loginWithGoogle: (credential: string) => requestAuth('google', { credential }),
+  getCurrentUser(): AuthUser | null {
+    if (!sessionStorage.getItem(accessTokenKey)) {
+      return null
+    }
+
+    const storedUser = sessionStorage.getItem(userKey)
+    if (!storedUser) {
+      return null
+    }
+
+    try {
+      const user: unknown = JSON.parse(storedUser)
+      if (isAuthUser(user)) {
+        return user
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error
+      }
+    }
+
+    clearStoredAuth()
+    return null
+  },
+  async logout(): Promise<void> {
+    const token = sessionStorage.getItem(accessTokenKey)
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      })
+      if (!response.ok) {
+        throw new Error('Unable to log out. Please try again.')
+      }
+    } finally {
+      clearStoredAuth()
+    }
+  },
 }
 
 export default authService

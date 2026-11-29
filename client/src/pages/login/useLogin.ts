@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { submitAuth } from '../../services/auth'
+import authService from '../../services/authservice'
 
 type LoginFields = {
   email: string
@@ -24,8 +24,8 @@ function useLogin() {
     setError('')
     setIsSubmitting(true)
     try {
-      await submitAuth('login', fields)
-      navigate('/')
+      await authService.login(fields)
+      navigate('/dashboard')
     } catch (caughtError) {
       setError(caughtError instanceof TypeError
         ? 'Cannot reach the server. Check that the backend is running.'
