@@ -1,0 +1,59 @@
+import type { AccessRequestStatus, ISODateString, Permission, Role, UUID } from "./common";
+
+/* ───────────── Identity & access (Feature 8) ───────────── */
+
+export interface User {
+  id: UUID;
+  googleSubjectId: string; // verified Google identity (NFR-SEC.1)
+  email: string; // Google account email (FR-8.2)
+  displayName: string;
+  avatarUrl?: string;
+  isActive: boolean;
+  createdAt: ISODateString;
+  lastLoginAt?: ISODateString;
+}
+
+export interface Group {
+  id: UUID;
+  name: string;
+  description?: string;
+  createdById: UUID; // User
+  createdAt: ISODateString;
+}
+
+/** User ↔ Group (many-to-many). [inferred join] */
+export interface GroupMembership {
+  id: UUID;
+  groupId: UUID;
+  userId: UUID;
+  addedById: UUID;
+  addedAt: ISODateString;
+}
+
+/** Grants a role on a document to a user OR a group (FR-8.4). */
+export interface DocumentRoleAssignment {
+  id: UUID;
+  documentId: UUID;
+  role: Role;
+  userId?: UUID; // exactly one of userId / groupId
+  groupId?: UUID;
+  grantedById: UUID;
+  grantedAt: ISODateString;
+}
+
+export interface AccessRequest {
+  id: UUID;
+  documentId: UUID;
+  requesterId: UUID;
+  requestedRole: Role;
+  status: AccessRequestStatus;
+  decidedById?: UUID; // document owner
+  decidedAt?: ISODateString;
+  createdAt: ISODateString;
+}
+
+/** Role → permitted actions. [inferred] backs FR-6.7 / FR-8.5 / FR-8.11. */
+export interface RolePermission {
+  role: Role;
+  permission: Permission;
+}
