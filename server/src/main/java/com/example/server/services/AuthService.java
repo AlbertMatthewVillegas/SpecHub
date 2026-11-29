@@ -1,15 +1,105 @@
 package com.example.server.services;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import com.example.server.auth.dto.AuthResponse;
+import com.example.server.entities.User;
+import com.example.server.repositories.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
-	public void login() {
+	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+	private static final int MAX_PASSWORD_BYTES = 72;
+
+	private final UserRepository users;
+	private final PasswordEncoder passwordEncoder;
+	private final JwtTokenService jwtTokenService;
+
+	public AuthService(
+			UserRepository users,
+			PasswordEncoder passwordEncoder,
+			JwtTokenService jwtTokenService) {
+		this.users = users;
+		this.passwordEncoder = passwordEncoder;
+		this.jwtTokenService = jwtTokenService;
 	}
 
-	public void register() {
+	public AuthResponse login(String email, String password) {
+		String normalizedEmail = normalizeEmail(email);
+		User user = users.findByEmail(normalizedEmail)
+				.orElseThrow(AuthService::invalidCredentials);
+		if (!user.isActive() || user.getPasswordHash() == null
+				|| password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+			throw invalidCredentials();
+		}
+
+		user.setLastLoginAt(Instant.now());
+		return createAuthResponse(users.save(user));
+	}
+
+	public AuthResponse register(String name, String email, String password) {
+		String normalizedName = name == null ? "" : name.trim();
+		String normalizedEmail = normalizeEmail(email);
+		validateRegistration(normalizedName, normalizedEmail, password);
+		if (users.findByEmail(normalizedEmail).isPresent()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already exists for this email");
+		}
+
+		Instant now = Instant.now();
+		User user = new User();
+		user.setId(UUID.randomUUID());
+		user.setEmail(normalizedEmail);
+		user.setPasswordHash(passwordEncoder.encode(password));
+		user.setDisplayName(normalizedName);
+		user.setActive(true);
+		user.setCreatedAt(now);
+		user.setLastLoginAt(now);
+
+		try {
+			return createAuthResponse(users.save(user));
+		} catch (DataIntegrityViolationException exception) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"An account already exists for this email", exception);
+		}
 	}
 
 	public void logout() {
+	}
+
+	private AuthResponse createAuthResponse(User user) {
+		return new AuthResponse(
+				jwtTokenService.issueToken(user.getId()),
+				new AuthResponse.UserInfo(user.getId(), user.getEmail(), user.getDisplayName()));
+	}
+
+	private static void validateRegistration(String name, String email, String password) {
+		if (name.isBlank() || name.length() > 100) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name must be between 1 and 100 characters");
+		}
+		if (email.length() > 254 || !EMAIL_PATTERN.matcher(email).matches()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid email address is required");
+		}
+		if (password == null || password.length() < 8
+				|| password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Password must be at least 8 characters and no more than 72 UTF-8 bytes");
+		}
+	}
+
+	private static String normalizeEmail(String email) {
+		return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static ResponseStatusException invalidCredentials() {
+		return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
 	}
 }

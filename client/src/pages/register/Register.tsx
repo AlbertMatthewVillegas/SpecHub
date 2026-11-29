@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
+import GoogleAuthButton from '../../components/GoogleAuthButton/GoogleAuthButton'
 import useRegister from './useRegister'
 
 function Register() {
-  const { fields, handleChange, handleSubmit } = useRegister()
+  const { fields, handleChange, handleSubmit, error, isSubmitting } = useRegister()
 
   return (
     <main className="grid min-h-screen bg-white md:grid-cols-[0.9fr_1.1fr]">
@@ -30,17 +31,18 @@ function Register() {
           <p className="mt-2 mb-7 text-sm text-[#8b878e]">Create your free Spechub account.</p>
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-name">Your name</label>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="name" id="register-name" name="name" onChange={handleChange('name')} placeholder="What should we call you?" type="text" value={fields.name} />
+            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="name" id="register-name" name="name" onChange={handleChange('name')} placeholder="What should we call you?" required type="text" value={fields.name} />
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-email">Email address</label>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="register-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" type="email" value={fields.email} />
+            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="register-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-password">Create a password</label>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" onChange={handleChange('password')} placeholder="At least 8 characters" type="password" value={fields.password} />
-            <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831]" type="submit">Create account <span aria-hidden="true">↗</span></button>
+            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" minLength={8} onChange={handleChange('password')} placeholder="At least 8 characters" required type="password" value={fields.password} />
+            {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+            <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
+              {isSubmitting ? 'Creating account...' : 'Create account'} {!isSubmitting && <span aria-hidden="true">↗</span>}
+            </button>
           </form>
           <div className="my-6 flex items-center gap-3 text-[10px] text-[#aaa6ad] before:h-px before:flex-1 before:bg-[#eeecee] after:h-px after:flex-1 after:bg-[#eeecee]">or sign up with</div>
-          <button className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#e8e6e8] text-xs hover:bg-[#faf9f7]" type="button">
-            <span className="font-bold text-[#4285f4]">G</span> Google
-          </button>
+          <GoogleAuthButton text="signup_with" />
           <p className="mt-5 text-center text-[10px] leading-relaxed text-[#aaa6ad]">
             By continuing, you agree to our <a className="underline" href="#terms">Terms</a> and <a className="underline" href="#privacy">Privacy Policy</a>.
           </p>
