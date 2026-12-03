@@ -92,6 +92,28 @@ const authService = {
   login: (credentials: LoginCredentials) => requestAuth('login', credentials),
   register: (credentials: RegistrationCredentials) => requestAuth('register', credentials),
   loginWithGoogle: (credential: string) => requestAuth('google', { credential }),
+  async requestPasswordReset(email: string): Promise<void> {
+    const response = await fetch(`${apiBaseUrl}/api/auth/password-reset/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    })
+    if (!response.ok) {
+      throw new Error('Unable to request a password reset. Please try again.')
+    }
+  },
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const response = await fetch(`${apiBaseUrl}/api/auth/password-reset/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, newPassword }),
+    })
+    if (!response.ok) {
+      throw new Error(response.status === 400
+        ? 'This reset link is invalid or has expired. Request a new one.'
+        : 'Unable to reset your password. Please try again.')
+    }
+  },
   getCurrentUser(): AuthUser | null {
     if (!sessionStorage.getItem(accessTokenKey)) {
       return null

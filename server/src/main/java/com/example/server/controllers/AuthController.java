@@ -6,6 +6,10 @@ import com.example.server.auth.dto.LoginRequest;
 import com.example.server.auth.dto.RegisterRequest;
 import com.example.server.services.AuthService;
 import com.example.server.services.GoogleAuthService;
+import com.example.server.services.PasswordResetService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,10 +20,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 	private final AuthService authService;
 	private final GoogleAuthService googleAuthService;
+	private final PasswordResetService passwordResetService;
 
-	public AuthController(AuthService authService, GoogleAuthService googleAuthService) {
+	public AuthController(
+			AuthService authService,
+			GoogleAuthService googleAuthService,
+			PasswordResetService passwordResetService) {
 		this.authService = authService;
 		this.googleAuthService = googleAuthService;
+		this.passwordResetService = passwordResetService;
 	}
 
 	@PostMapping("/google")
@@ -35,6 +44,18 @@ public class AuthController {
 	@PostMapping("/register")
 	public AuthResponse register(@RequestBody RegisterRequest request) {
 		return authService.register(request.name(), request.email(), request.password());
+	}
+
+	@PostMapping("/password-reset/request")
+	public ResponseEntity<Void> requestPasswordReset(@RequestBody PasswordResetService.Request request) {
+		passwordResetService.requestReset(request.email());
+		return ResponseEntity.accepted().build();
+	}
+
+	@PostMapping("/password-reset/confirm")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void confirmPasswordReset(@RequestBody PasswordResetService.Confirmation request) {
+		passwordResetService.resetPassword(request.token(), request.newPassword());
 	}
 
 	@PostMapping("/logout")

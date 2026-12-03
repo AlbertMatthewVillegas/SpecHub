@@ -34,7 +34,7 @@ function Login() {
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="login-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-[#48454b]" htmlFor="login-password">Password</label>
-              <button className="text-[11px] font-semibold text-[#547462]" type="button">Forgot password?</button>
+              <Link className="text-[11px] font-semibold text-[#547462]" to="/forgot-password">Forgot password?</Link>
             </div>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="current-password" id="login-password" name="password" onChange={handleChange('password')} placeholder="Enter your password" required type="password" value={fields.password} />
             {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
