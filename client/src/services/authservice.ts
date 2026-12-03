@@ -23,6 +23,7 @@ type AuthEndpoint = 'login' | 'register' | 'google'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
 const accessTokenKey = 'spechub_access_token'
 const userKey = 'spechub_user'
+const sessionExpiredEvent = 'spechub:session-expired'
 
 function isAuthUser(value: unknown): value is AuthUser {
   return typeof value === 'object'
@@ -48,6 +49,11 @@ function isAuthResponse(value: unknown): value is AuthResponse {
 function clearStoredAuth() {
   sessionStorage.removeItem(accessTokenKey)
   sessionStorage.removeItem(userKey)
+}
+
+function notifySessionExpired() {
+  clearStoredAuth()
+  window.dispatchEvent(new Event(sessionExpiredEvent))
 }
 
 function getAuthError(endpoint: AuthEndpoint, status: number) {
@@ -92,6 +98,14 @@ const authService = {
   login: (credentials: LoginCredentials) => requestAuth('login', credentials),
   register: (credentials: RegistrationCredentials) => requestAuth('register', credentials),
   loginWithGoogle: (credential: string) => requestAuth('google', { credential }),
+  getAccessToken(): string | null {
+    return sessionStorage.getItem(accessTokenKey)
+  },
+  notifySessionExpired,
+  onSessionExpired(handler: () => void): () => void {
+    window.addEventListener(sessionExpiredEvent, handler)
+    return () => window.removeEventListener(sessionExpiredEvent, handler)
+  },
   async requestPasswordReset(email: string): Promise<void> {
     const response = await fetch(`${apiBaseUrl}/api/auth/password-reset/request`, {
       method: 'POST',
@@ -117,6 +131,7 @@ const authService = {
   async changePassword(currentPassword: string, newPassword: string, confirmation: string): Promise<void> {
     const token = sessionStorage.getItem(accessTokenKey)
     if (!token) {
+      notifySessionExpired()
       throw new Error('Your session has expired. Please log in again.')
     }
 
@@ -130,6 +145,7 @@ const authService = {
     })
     if (!response.ok) {
       if (response.status === 401) {
+        notifySessionExpired()
         throw new Error('Your session has expired. Please log in again.')
       }
       if (response.status === 400) {
@@ -178,6 +194,9 @@ const authService = {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       })
       if (!response.ok) {
+        if (response.status === 401) {
+          notifySessionExpired()
+        }
         throw new Error('Unable to log out. Please try again.')
       }
     } finally {

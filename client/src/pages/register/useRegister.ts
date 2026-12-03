@@ -26,7 +26,7 @@ function useRegister() {
     setIsSubmitting(true)
     try {
       await authService.register(fields)
-      navigate('/dashboard')
+      navigate('/home')
     } catch (caughtError) {
       setError(caughtError instanceof TypeError
         ? 'Cannot reach the server. Check that the backend is running.'

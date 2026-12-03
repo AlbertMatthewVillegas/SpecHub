@@ -1,7 +1,17 @@
 package com.example.server.controllers;
 
+import java.util.List;
+import java.util.UUID;
+
+import com.example.server.documents.dto.CreateDocumentRequest;
+import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.services.DocumentService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,9 +25,17 @@ public class DocumentController {
 		this.documentService = documentService;
 	}
 
+	@GetMapping
+	public List<DocumentResponse> getDocuments(@AuthenticationPrincipal UUID ownerId) {
+		return documentService.getDocuments(ownerId);
+	}
+
 	@PostMapping("/create")
-	public void createDocument() {
-		documentService.createDocument();
+	@ResponseStatus(HttpStatus.CREATED)
+	public DocumentResponse createDocument(
+			@AuthenticationPrincipal UUID ownerId,
+			@RequestBody CreateDocumentRequest request) {
+		return documentService.createDocument(ownerId, request);
 	}
 
 	@PutMapping("/blocks/update")

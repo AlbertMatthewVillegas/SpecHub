@@ -1,20 +1,38 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { useEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
+import authService from './services/authservice'
 import Dashboard from './pages/dashboard/Dashboard'
+import CreateDocument from './pages/documents/CreateDocument'
 import ForgotPassword from './pages/login/ForgotPassword'
 import Hero from './pages/hero/Hero'
+import Home from './pages/home/Home'
 import Login from './pages/login/Login'
 import Register from './pages/register/Register'
 import ResetPassword from './pages/login/ResetPassword'
 
+function SessionExpiryRedirect() {
+  const navigate = useNavigate()
+
+  useEffect(
+    () => authService.onSessionExpired(() => navigate('/', { replace: true })),
+    [navigate],
+  )
+
+  return null
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <SessionExpiryRedirect />
       <Routes>
         <Route path="/" element={<Hero />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/home" element={<Home />} />
+        <Route path="/documents/new" element={<CreateDocument />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

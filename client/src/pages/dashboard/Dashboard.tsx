@@ -12,7 +12,7 @@ function Dashboard() {
   return (
     <main className="min-h-screen bg-[#f7f6f2] text-[#242328]">
       <header className="mx-auto flex h-[82px] w-[calc(100%-40px)] max-w-6xl items-center justify-between border-b border-black/10 sm:h-[94px]">
-        <Link className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight" to="/">
+        <Link className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight" to="/home">
           <span className="grid size-8 place-items-center rounded-xl rounded-br-sm bg-[#c9ef9a] text-xl text-[#28443c]">s</span>
           spechub
         </Link>
