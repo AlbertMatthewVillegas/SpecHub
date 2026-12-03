@@ -114,6 +114,38 @@ const authService = {
         : 'Unable to reset your password. Please try again.')
     }
   },
+  async changePassword(currentPassword: string, newPassword: string, confirmation: string): Promise<void> {
+    const token = sessionStorage.getItem(accessTokenKey)
+    if (!token) {
+      throw new Error('Your session has expired. Please log in again.')
+    }
+
+    const response = await fetch(`${apiBaseUrl}/api/account/password`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ currentPassword, newPassword, confirmation }),
+    })
+    if (!response.ok) {
+      if (response.status === 401) {
+        throw new Error('Your session has expired. Please log in again.')
+      }
+      if (response.status === 400) {
+        const body: unknown = await response.json().catch(() => null)
+        const message = typeof body === 'object' && body !== null
+          && 'detail' in body && typeof body.detail === 'string'
+          ? body.detail
+          : typeof body === 'object' && body !== null
+            && 'message' in body && typeof body.message === 'string'
+            ? body.message
+            : 'Unable to change your password. Check the information and try again.'
+        throw new Error(message)
+      }
+      throw new Error('Unable to change your password. Please try again.')
+    }
+  },
   getCurrentUser(): AuthUser | null {
     if (!sessionStorage.getItem(accessTokenKey)) {
       return null

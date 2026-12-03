@@ -1,5 +1,6 @@
 import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
+import ChangePasswordForm from './ChangePasswordForm'
 
 function Dashboard() {
   const user = authService.getCurrentUser()
@@ -54,6 +55,7 @@ function Dashboard() {
               <dd className="mt-2 break-all font-mono text-xs text-[#77747b]">{user.id}</dd>
             </div>
           </dl>
+          <ChangePasswordForm />
         </section>
       </section>
     </main>
