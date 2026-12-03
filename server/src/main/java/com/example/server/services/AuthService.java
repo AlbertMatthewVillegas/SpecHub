@@ -13,6 +13,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -72,6 +73,31 @@ public class AuthService {
 		}
 	}
 
+	@Transactional
+	public void changePassword(UUID userId, String currentPassword, String newPassword, String confirmation) {
+		validatePassword(newPassword);
+		if (!newPassword.equals(confirmation)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New passwords do not match");
+		}
+
+		User user = users.findByIdForUpdate(userId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required"));
+		if (user.getPasswordHash() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Password changes are unavailable for this account");
+		}
+		if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+		}
+		if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"New password must be different from your current password");
+		}
+
+		user.setPasswordHash(passwordEncoder.encode(newPassword));
+		users.save(user);
+	}
+
 	public void logout() {
 	}
 
@@ -88,6 +114,14 @@ public class AuthService {
 		if (email.length() > 254 || !EMAIL_PATTERN.matcher(email).matches()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid email address is required");
 		}
+		if (password == null || password.length() < 8
+				|| password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Password must be at least 8 characters and no more than 72 UTF-8 bytes");
+		}
+	}
+
+	private static void validatePassword(String password) {
 		if (password == null || password.length() < 8
 				|| password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
