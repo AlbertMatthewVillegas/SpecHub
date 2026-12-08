@@ -1,11 +1,112 @@
 package com.example.server.services;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.example.server.documents.dto.CreateDocumentRequest;
+import com.example.server.documents.dto.DocumentResponse;
+import com.example.server.entities.Branch;
+import com.example.server.entities.Commit;
+import com.example.server.entities.Document;
+import com.example.server.repositories.BranchRepository;
+import com.example.server.repositories.CommitRepository;
+import com.example.server.repositories.DocumentRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DocumentService {
+	private static final int MAX_TITLE_LENGTH = 120;
+	private static final int MAX_DESCRIPTION_LENGTH = 1000;
+	private static final String EMPTY_CONTENT_HASH =
+			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+	private final DocumentRepository documents;
+	private final BranchRepository branches;
+	private final CommitRepository commits;
+
+	public DocumentService(
+			DocumentRepository documents,
+			BranchRepository branches,
+			CommitRepository commits) {
+		this.documents = documents;
+		this.branches = branches;
+		this.commits = commits;
+	}
+
 	/** FR-1.1 (Must): Create and edit structured documents. */
-	public void createDocument() {
+	@Transactional
+	public DocumentResponse createDocument(UUID ownerId, CreateDocumentRequest request) {
+		if (ownerId == null) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+		}
+		if (request == null || request.title() == null || request.title().isBlank()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document title is required");
+		}
+
+		String title = request.title().trim();
+		String description = request.description() == null ? "" : request.description().trim();
+		if (title.length() > MAX_TITLE_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Document title must be no more than " + MAX_TITLE_LENGTH + " characters");
+		}
+		if (description.length() > MAX_DESCRIPTION_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Document description must be no more than " + MAX_DESCRIPTION_LENGTH + " characters");
+		}
+
+		Instant now = Instant.now();
+		UUID documentId = UUID.randomUUID();
+		UUID branchId = UUID.randomUUID();
+		UUID commitId = UUID.randomUUID();
+
+		Document document = new Document();
+		document.setId(documentId);
+		document.setTitle(title);
+		document.setDescription(description);
+		document.setOwnerId(ownerId);
+		document.setDefaultBranchId(branchId);
+		document.setCreatedAt(now);
+		document.setUpdatedAt(now);
+
+		Branch branch = new Branch();
+		branch.setId(branchId);
+		branch.setDocumentId(documentId);
+		branch.setName("main");
+		branch.setHeadCommitId(commitId);
+		branch.setCreatedById(ownerId);
+		branch.setCreatedAt(now);
+		branch.setDeleted(false);
+
+		Commit initialCommit = new Commit();
+		initialCommit.setId(commitId);
+		initialCommit.setDocumentId(documentId);
+		initialCommit.setBranchId(branchId);
+		initialCommit.setParentCommitIds(List.of());
+		initialCommit.setAuthorId(ownerId);
+		initialCommit.setRationale("Initial document creation");
+		initialCommit.setRestore(false);
+		initialCommit.setApproved(false);
+		initialCommit.setContentHash(EMPTY_CONTENT_HASH);
+		initialCommit.setCreatedAt(now);
+
+		commits.save(initialCommit);
+		branches.save(branch);
+		return DocumentResponse.from(documents.save(document));
+	}
+
+	@Transactional(readOnly = true)
+	public List<DocumentResponse> getDocuments(UUID ownerId) {
+		if (ownerId == null) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+		}
+		return documents.findAllByOwnerIdOrderByUpdatedAtDesc(ownerId)
+				.stream()
+				.map(DocumentResponse::from)
+				.toList();
 	}
 
 	/** FR-1.1 (Must): Update document blocks. */

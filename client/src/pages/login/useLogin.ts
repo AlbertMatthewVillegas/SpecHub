@@ -25,7 +25,7 @@ function useLogin() {
     setIsSubmitting(true)
     try {
       await authService.login(fields)
-      navigate('/dashboard')
+      navigate('/home')
     } catch (caughtError) {
       setError(caughtError instanceof TypeError
         ? 'Cannot reach the server. Check that the backend is running.'
