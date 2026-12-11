@@ -11,10 +11,11 @@ type GroupMemberDisplay = Pick<GroupMember, 'userId' | 'email' | 'displayName'> 
 type GroupMemberItemProps = {
   member: GroupMemberDisplay
   isPending: boolean
+  canRemove: boolean
   onRemove: (member: GroupMember) => void
 }
 
-function GroupMemberItem({ member, isPending, onRemove }: GroupMemberItemProps) {
+function GroupMemberItem({ member, isPending, canRemove, onRemove }: GroupMemberItemProps) {
   const removableGroupMember = member.groupMember
   const roleLabels = member.roles.map((role) => role.split('_')
     .map((part) => `${part.charAt(0)}${part.slice(1).toLowerCase()}`)
@@ -38,7 +39,7 @@ function GroupMemberItem({ member, isPending, onRemove }: GroupMemberItemProps) 
           Permissions: {permissionLabels.length > 0 ? permissionLabels.join(', ') : 'None'}
         </p>
       </div>
-      {removableGroupMember && !member.isOwner && (
+      {canRemove && removableGroupMember && !member.isOwner && (
         <button
           className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
           disabled={isPending}

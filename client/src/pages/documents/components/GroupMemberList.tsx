@@ -13,6 +13,7 @@ type GroupMemberListProps = {
   documentUsers: DocumentAccessUser[]
   loadError: string
   accessError: string
+  canRemove: boolean
   isLoading: boolean
   pendingUserId: string | null
   onRemove: (member: GroupMember) => void
@@ -23,6 +24,7 @@ function GroupMemberList({
   documentUsers,
   loadError,
   accessError,
+  canRemove,
   isLoading,
   pendingUserId,
   onRemove,
@@ -72,6 +74,7 @@ function GroupMemberList({
       <ul className="mt-3 divide-y divide-[#efedf0]">
         {displayMembers.map((member) => (
           <GroupMemberItem
+            canRemove={canRemove}
             isPending={pendingUserId === member.userId}
             key={member.userId}
             member={member}

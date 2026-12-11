@@ -103,7 +103,7 @@ class AccessServiceTests {
 		authorEdit.setPermission(Permission.EDIT);
 		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
 		when(documents.findById(documentId)).thenReturn(Optional.of(document));
-		when(groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(ownerId, documentId))
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId))
 				.thenReturn(java.util.List.of(group));
 		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
 				.thenReturn(java.util.List.of(groupRole));
@@ -147,6 +147,31 @@ class AccessServiceTests {
 	}
 
 	@Test
+	void createGroupRejectsNonAdministratorDocumentMember() {
+		UUID memberId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment memberRole = new DocumentRoleAssignment();
+		memberRole.setDocumentId(documentId);
+		memberRole.setUserId(memberId);
+		memberRole.setRole(Role.AUTHOR);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(memberRole));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of());
+
+		ResponseStatusException exception = assertThrows(
+				ResponseStatusException.class,
+				() -> service.createGroup(memberId, documentId, new CreateGroupRequest("Editors", null)));
+
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+		verify(groups, never()).save(any(Group.class));
+	}
+
+	@Test
 	void groupsAreListedOnlyForTheRequestedDocument() {
 		UUID creatorId = UUID.randomUUID();
 		UUID documentId = UUID.randomUUID();
@@ -156,14 +181,38 @@ class AccessServiceTests {
 		group.setCreatedById(creatorId);
 		group.setName("Reviewers");
 		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
-		when(groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(creatorId, documentId))
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId))
 				.thenReturn(java.util.List.of(group));
 
 		java.util.List<GroupResponse> result = service.getGroups(creatorId, documentId);
 
 		assertEquals(1, result.size());
 		assertEquals(documentId, result.get(0).documentId());
-		verify(groups).findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(creatorId, documentId);
+		verify(groups).findAllByDocumentIdOrderByCreatedAtDesc(documentId);
+	}
+
+	@Test
+	void documentGroupMemberCanViewGroups() {
+		UUID memberId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setName("Reviewers");
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of(group));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of());
+		when(memberships.existsByGroupIdAndUserId(groupId, memberId)).thenReturn(true);
+
+		java.util.List<GroupResponse> result = service.getGroups(memberId, documentId);
+
+		assertEquals(1, result.size());
+		assertEquals(groupId, result.get(0).id());
 	}
 
 	@Test
@@ -190,7 +239,7 @@ class AccessServiceTests {
 	}
 
 	@Test
-	void renameGroupOnlyAllowsItsCreator() {
+	void renameGroupAllowsOwnerAdministrator() {
 		UUID creatorId = UUID.randomUUID();
 		UUID documentId = UUID.randomUUID();
 		UUID groupId = UUID.randomUUID();
@@ -200,11 +249,44 @@ class AccessServiceTests {
 		group.setCreatedById(creatorId);
 		group.setName("Old name");
 		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		when(groups.save(group)).thenReturn(group);
 
 		GroupResponse response = service.renameGroup(
 				creatorId,
+				documentId,
+				groupId,
+				new RenameGroupRequest("  Editors  "));
+
+		assertEquals("Editors", response.name());
+		verify(groups).save(group);
+	}
+
+	@Test
+	void renameGroupAllowsDocumentAdministrator() {
+		UUID administratorId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment administratorRole = new DocumentRoleAssignment();
+		administratorRole.setDocumentId(documentId);
+		administratorRole.setUserId(administratorId);
+		administratorRole.setRole(Role.ADMINISTRATOR);
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setName("Old name");
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(administratorRole));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
+		when(groups.save(group)).thenReturn(group);
+
+		GroupResponse response = service.renameGroup(
+				administratorId,
 				documentId,
 				groupId,
 				new RenameGroupRequest("  Editors  "));
@@ -219,7 +301,7 @@ class AccessServiceTests {
 		UUID documentId = UUID.randomUUID();
 		UUID groupId = UUID.randomUUID();
 		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.empty());
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.empty());
 
 		ResponseStatusException exception = assertThrows(
 				ResponseStatusException.class,
@@ -239,7 +321,7 @@ class AccessServiceTests {
 		group.setDocumentId(documentId);
 		group.setCreatedById(creatorId);
 		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 
 		service.deleteGroup(creatorId, documentId, groupId);
 
@@ -262,7 +344,7 @@ class AccessServiceTests {
 		protection.setAllowedApproverGroupIds(java.util.List.of(groupId, otherGroupId));
 		protection.setAllowedMergerGroupIds(java.util.List.of(groupId));
 		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		when(branchProtections.findAll()).thenReturn(java.util.List.of(protection));
 
 		service.deleteGroup(creatorId, documentId, groupId);
@@ -302,7 +384,7 @@ class AccessServiceTests {
 		user.setDisplayName("Member");
 		user.setActive(true);
 		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		when(users.findByEmailIgnoreCase("member@example.com")).thenReturn(Optional.of(user));
 		when(memberships.existsByGroupIdAndUserId(groupId, memberId)).thenReturn(false);
 		when(memberships.save(any(GroupMembership.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -336,7 +418,7 @@ class AccessServiceTests {
 		user.setEmail("member@example.com");
 		user.setDisplayName("Member");
 		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		GroupMembership existingMembership = new GroupMembership();
 		existingMembership.setGroupId(groupId);
 		existingMembership.setUserId(UUID.randomUUID());
@@ -385,7 +467,7 @@ class AccessServiceTests {
 		user.setEmail("member@example.com");
 		user.setDisplayName("Member");
 		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		when(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId)).thenReturn(java.util.List.of(membership));
 		when(users.findAllById(java.util.List.of(memberId))).thenReturn(java.util.List.of(user));
 
@@ -411,7 +493,7 @@ class AccessServiceTests {
 		membership.setGroupId(groupId);
 		membership.setUserId(memberId);
 		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
-		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.findByIdAndDocumentId(groupId, documentId)).thenReturn(Optional.of(group));
 		when(memberships.findByGroupIdAndUserId(groupId, memberId)).thenReturn(Optional.of(membership));
 
 		service.removeGroupMember(actorId, documentId, groupId, memberId);

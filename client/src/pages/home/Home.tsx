@@ -43,7 +43,7 @@ function Home() {
           </Link>
         </div>
 
-        <HomeDocumentsSection documents={documents} loadError={loadError} isLoading={isLoading} />
+        <HomeDocumentsSection documents={documents} userId={user.id} loadError={loadError} isLoading={isLoading} />
       </section>
     </main>
   )

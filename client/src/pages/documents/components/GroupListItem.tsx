@@ -8,9 +8,10 @@ type GroupListItemProps = {
   documentId: string
   group: Group
   state: GroupManagementState
+  canManage: boolean
 }
 
-function GroupListItem({ documentId, group, state }: GroupListItemProps) {
+function GroupListItem({ documentId, group, state, canManage }: GroupListItemProps) {
   const isEditing = state.editingGroupId === group.id
 
   return (
@@ -26,6 +27,7 @@ function GroupListItem({ documentId, group, state }: GroupListItemProps) {
           onRename={state.renameGroup}
         />
         <GroupRowActions
+          canManage={canManage}
           group={group}
           isEditing={isEditing}
           isSaving={state.isSaving}
@@ -33,7 +35,7 @@ function GroupListItem({ documentId, group, state }: GroupListItemProps) {
           onRename={() => state.startRenaming(group)}
         />
       </div>
-      <GroupMemberManagement documentId={documentId} groupId={group.id} />
+      <GroupMemberManagement canManage={canManage} documentId={documentId} groupId={group.id} />
     </li>
   )
 }

@@ -88,7 +88,7 @@ public class AccessService {
 	@Transactional
 	public GroupResponse createGroup(UUID createdById, UUID documentId, CreateGroupRequest request) {
 		requireAuthenticated(createdById);
-		requireOwnedDocument(createdById, documentId);
+		requireDocumentAdministrator(createdById, documentId);
 		if (request == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Group details are required");
 		}
@@ -111,10 +111,9 @@ public class AccessService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<GroupResponse> getGroups(UUID createdById, UUID documentId) {
-		requireAuthenticated(createdById);
-		requireOwnedDocument(createdById, documentId);
-		return groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(createdById, documentId)
+	public List<GroupResponse> getGroups(UUID actorId, UUID documentId) {
+		requireDocumentAccess(actorId, documentId);
+		return groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
 				.stream()
 				.map(GroupResponse::from)
 				.toList();
@@ -122,18 +121,23 @@ public class AccessService {
 
 	@Transactional(readOnly = true)
 	public List<DocumentAccessUserResponse> getDocumentUsers(UUID actorId, UUID documentId) {
-		requireAuthenticated(actorId);
-		requireOwnedDocument(actorId, documentId);
+		requireDocumentAccess(actorId, documentId);
 		Document document = documents.findById(documentId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
 
-		Set<UUID> documentGroupIds = groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(actorId, documentId)
+		List<Group> documentGroups = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId);
+		Set<UUID> documentGroupIds = documentGroups
 				.stream()
 				.map(Group::getId)
 				.collect(Collectors.toSet());
 		Map<UUID, Set<Role>> rolesByUser = new LinkedHashMap<>();
 		rolesByUser.computeIfAbsent(document.getOwnerId(), ignored -> EnumSet.noneOf(Role.class))
 				.add(Role.ADMINISTRATOR);
+		for (Group group : documentGroups) {
+			for (GroupMembership membership : memberships.findAllByGroupIdOrderByAddedAtAsc(group.getId())) {
+				rolesByUser.computeIfAbsent(membership.getUserId(), ignored -> EnumSet.noneOf(Role.class));
+			}
+		}
 		for (DocumentRoleAssignment assignment : roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)) {
 			if (assignment.getUserId() != null) {
 				rolesByUser.computeIfAbsent(assignment.getUserId(), ignored -> EnumSet.noneOf(Role.class))
@@ -190,12 +194,10 @@ public class AccessService {
 			UUID documentId,
 			UUID groupId,
 			RenameGroupRequest request) {
-		requireAuthenticated(createdById);
-		requireOwnedDocument(createdById, documentId);
 		if (request == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New group name is required");
 		}
-		Group group = findOwnedGroup(createdById, documentId, groupId);
+		Group group = requireAdministratorGroup(createdById, documentId, groupId);
 		group.setName(validateGroupName(request.name()));
 		return GroupResponse.from(groups.save(group));
 	}
@@ -203,9 +205,7 @@ public class AccessService {
 	/** FR-8.1 (Must): Delete a user group. */
 	@Transactional
 	public void deleteGroup(UUID createdById, UUID documentId, UUID groupId) {
-		requireAuthenticated(createdById);
-		requireOwnedDocument(createdById, documentId);
-		Group group = findOwnedGroup(createdById, documentId, groupId);
+		Group group = requireAdministratorGroup(createdById, documentId, groupId);
 		memberships.deleteAllByGroupId(groupId);
 		roleAssignments.deleteAllByGroupId(groupId);
 		removeGroupFromBranchProtections(groupId, createdById);
@@ -233,26 +233,70 @@ public class AccessService {
 				: groupIds.stream().filter(candidate -> !candidate.equals(groupId)).toList();
 	}
 
-	private Group findOwnedGroup(UUID createdById, UUID documentId, UUID groupId) {
+	private Group findDocumentGroup(UUID documentId, UUID groupId) {
 		if (groupId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Group ID is required");
 		}
-		return groups.findByIdAndCreatedByIdAndDocumentId(groupId, createdById, documentId)
+		return groups.findByIdAndDocumentId(groupId, documentId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found"));
 	}
 
-	private Group requireOwnedGroup(UUID userId, UUID documentId, UUID groupId) {
-		requireAuthenticated(userId);
-		requireOwnedDocument(userId, documentId);
-		return findOwnedGroup(userId, documentId, groupId);
+	private Group requireAdministratorGroup(UUID userId, UUID documentId, UUID groupId) {
+		requireDocumentAdministrator(userId, documentId);
+		return findDocumentGroup(documentId, groupId);
 	}
 
-	private void requireOwnedDocument(UUID userId, UUID documentId) {
+	private void requireDocumentAccess(UUID userId, UUID documentId) {
+		requireAuthenticated(userId);
 		if (documentId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
 		}
-		if (!documents.existsByIdAndOwnerId(documentId, userId)) {
+		if (documents.existsByIdAndOwnerId(documentId, userId)) {
+			return;
+		}
+		documents.findById(documentId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+		boolean hasDirectRole = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)
+				.stream()
+				.anyMatch(assignment -> userId.equals(assignment.getUserId()));
+		boolean isGroupMember = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
+				.stream()
+				.anyMatch(group -> memberships.existsByGroupIdAndUserId(group.getId(), userId));
+		if (!hasDirectRole && !isGroupMember) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required");
+		}
+	}
+
+	private void requireDocumentAdministrator(UUID userId, UUID documentId) {
+		requireAuthenticated(userId);
+		if (documentId == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
+		}
+		if (documents.existsByIdAndOwnerId(documentId, userId)) {
+			return;
+		}
+		if (documents.findById(documentId).isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found");
+		}
+		List<DocumentRoleAssignment> assignments = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId);
+		boolean hasDirectAdministratorRole = assignments.stream()
+				.anyMatch(assignment -> userId.equals(assignment.getUserId())
+						&& assignment.getRole() == Role.ADMINISTRATOR);
+		if (hasDirectAdministratorRole) {
+			return;
+		}
+
+		Set<UUID> documentGroupIds = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
+				.stream()
+				.map(Group::getId)
+				.collect(Collectors.toSet());
+		boolean hasAdministratorGroupRole = assignments.stream()
+				.anyMatch(assignment -> assignment.getRole() == Role.ADMINISTRATOR
+						&& assignment.getGroupId() != null
+						&& documentGroupIds.contains(assignment.getGroupId())
+						&& memberships.existsByGroupIdAndUserId(assignment.getGroupId(), userId));
+		if (!hasAdministratorGroupRole) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document administrator access required");
 		}
 	}
 
@@ -281,7 +325,7 @@ public class AccessService {
 			UUID documentId,
 			UUID groupId,
 			AddGroupMemberRequest request) {
-		Group group = requireOwnedGroup(addedById, documentId, groupId);
+		Group group = requireAdministratorGroup(addedById, documentId, groupId);
 		if (request == null || request.email() == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A user email is required");
 		}
@@ -313,7 +357,7 @@ public class AccessService {
 			UUID documentId,
 			UUID groupId,
 			String query) {
-		Group group = requireOwnedGroup(actorId, documentId, groupId);
+		Group group = requireAdministratorGroup(actorId, documentId, groupId);
 		if (query == null || query.trim().length() < 2 || query.trim().length() > 100) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search must be between 2 and 100 characters");
 		}
@@ -334,7 +378,8 @@ public class AccessService {
 
 	@Transactional(readOnly = true)
 	public List<GroupMemberResponse> getGroupMembers(UUID actorId, UUID documentId, UUID groupId) {
-		Group group = requireOwnedGroup(actorId, documentId, groupId);
+		requireDocumentAccess(actorId, documentId);
+		Group group = findDocumentGroup(documentId, groupId);
 		List<GroupMembership> groupMemberships = memberships.findAllByGroupIdOrderByAddedAtAsc(group.getId());
 		Map<UUID, User> usersById = users.findAllById(groupMemberships.stream()
 						.map(GroupMembership::getUserId)
@@ -356,7 +401,7 @@ public class AccessService {
 
 	@Transactional
 	public void removeGroupMember(UUID actorId, UUID documentId, UUID groupId, UUID memberId) {
-		Group group = requireOwnedGroup(actorId, documentId, groupId);
+		Group group = requireAdministratorGroup(actorId, documentId, groupId);
 		if (memberId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Member ID is required");
 		}

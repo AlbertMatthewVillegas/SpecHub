@@ -53,7 +53,7 @@ This document maps the services in SpecHub to the functional requirements in the
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
 | Implemented | `createDocument(ownerId, request)` | FR-1.1 | Validates document metadata and transactionally creates the document, its default `main` branch, and initial empty commit. The authenticated API returns the created document. |
-| Implemented | `getDocuments(ownerId)` | FR-1.1 | Lists documents owned by the authenticated user, newest updated first. |
+| Implemented | `getDocuments(userId)` | FR-1.1 | Lists documents owned by the authenticated user and documents available through their group memberships, newest updated first. |
 | Not implemented | `updateDocumentBlocks()` | FR-1.1 | Empty server and client placeholder. |
 | Not implemented | `renumberClauses()` | FR-1.1 | Empty server and client placeholder. |
 | Not implemented | `addComment()` | FR-1.3 | Empty server and client placeholder; `Comment` entity exists. |
@@ -161,11 +161,11 @@ An `AI check` implementation is not present. Therefore AI-assisted advisory chec
 |---|---|---|---|
 | Not implemented | `authorizeAction()` | FR-6.7, FR-8.3, FR-8.5 | Empty server and client placeholder. |
 | Not implemented | `requirePermission()` | FR-6.7, FR-8.5 | Empty server and client placeholder. |
-| Implemented | `createGroup()` | FR-8.1 | Authenticated, document-scoped endpoint and client group manager. |
-| Implemented | `renameGroup()` | FR-8.1 | Creator- and document-scoped server endpoint and client group manager. |
-| Implemented | `deleteGroup()` | FR-8.1 | Creator- and document-scoped endpoint removes memberships, role assignments, and branch-protection references; client group manager. |
-| Implemented | `addGroupMemberByEmail()` | FR-8.2 | Document-scoped user search and add-to-group controls in the client. |
-| Implemented | `removeGroupMember()` | FR-8.2 | Document-scoped member listing and removal controls in the client. |
+| Implemented | `createGroup()` | FR-8.1 | Document administrators can create groups; document members can view them. |
+| Implemented | `renameGroup()` | FR-8.1 | Administrator-only, document-scoped endpoint and client control. |
+| Implemented | `deleteGroup()` | FR-8.1 | Administrator-only endpoint removes memberships, role assignments, and branch-protection references. |
+| Implemented | `addGroupMemberByEmail()` | FR-8.2 | Administrator-only user search and add-to-group controls; members can view the member list. |
+| Implemented | `removeGroupMember()` | FR-8.2 | Administrator-only removal; document members can view group membership. |
 | Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty server and client placeholder. |
 | Not implemented | `grantDocumentRole()` | FR-8.4 | Empty server and client placeholder. |
 | Not implemented | `revokeDocumentRole()` | FR-8.4 | Empty placeholder. |

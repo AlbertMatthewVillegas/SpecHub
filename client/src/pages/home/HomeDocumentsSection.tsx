@@ -4,6 +4,7 @@ import DocumentList from './DocumentList'
 
 type HomeDocumentsSectionProps = {
   documents: DocumentSummary[]
+  userId: string
   loadError: string
   isLoading: boolean
 }
@@ -26,7 +27,7 @@ function DocumentCount({ documents, isLoading }: DocumentCountProps) {
   return <span className="text-xs text-[#8d8990]">{documents.length} {label}</span>
 }
 
-function DocumentContent({ documents, loadError, isLoading }: HomeDocumentsSectionProps) {
+function DocumentContent({ documents, userId, loadError, isLoading }: HomeDocumentsSectionProps) {
   if (loadError) {
     return <p className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert">{loadError}</p>
   }
@@ -34,7 +35,7 @@ function DocumentContent({ documents, loadError, isLoading }: HomeDocumentsSecti
     return <p className="rounded-xl border border-black/10 bg-white p-8 text-sm text-[#77747b]">Loading your documents...</p>
   }
   if (documents.length > 0) {
-    return <DocumentList documents={documents} />
+    return <DocumentList documents={documents} userId={userId} />
   }
 
   return (

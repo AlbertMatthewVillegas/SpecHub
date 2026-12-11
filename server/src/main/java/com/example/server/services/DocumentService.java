@@ -9,9 +9,12 @@ import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
+import com.example.server.entities.Group;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentRepository;
+import com.example.server.repositories.GroupMembershipRepository;
+import com.example.server.repositories.GroupRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +30,20 @@ public class DocumentService {
 	private final DocumentRepository documents;
 	private final BranchRepository branches;
 	private final CommitRepository commits;
+	private final GroupRepository groups;
+	private final GroupMembershipRepository memberships;
 
 	public DocumentService(
 			DocumentRepository documents,
 			BranchRepository branches,
-			CommitRepository commits) {
+			CommitRepository commits,
+			GroupRepository groups,
+			GroupMembershipRepository memberships) {
 		this.documents = documents;
 		this.branches = branches;
 		this.commits = commits;
+		this.groups = groups;
+		this.memberships = memberships;
 	}
 
 	/** FR-1.1 (Must): Create and edit structured documents. */
@@ -99,11 +108,36 @@ public class DocumentService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<DocumentResponse> getDocuments(UUID ownerId) {
-		if (ownerId == null) {
+	public List<DocumentResponse> getDocuments(UUID userId) {
+		if (userId == null) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
 		}
-		return documents.findAllByOwnerIdOrderByUpdatedAtDesc(ownerId)
+		List<UUID> groupIds = memberships.findAllByUserIdOrderByAddedAtAsc(userId)
+				.stream()
+				.map(membership -> membership.getGroupId())
+				.distinct()
+				.toList();
+		if (groupIds.isEmpty()) {
+			return findOwnedDocuments(userId);
+		}
+
+		List<UUID> memberDocumentIds = groups.findAllById(groupIds)
+				.stream()
+				.map(Group::getDocumentId)
+				.distinct()
+				.toList();
+		if (memberDocumentIds.isEmpty()) {
+			return findOwnedDocuments(userId);
+		}
+
+		return documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, memberDocumentIds)
+				.stream()
+				.map(DocumentResponse::from)
+				.toList();
+	}
+
+	private List<DocumentResponse> findOwnedDocuments(UUID userId) {
+		return documents.findAllByOwnerIdOrderByUpdatedAtDesc(userId)
 				.stream()
 				.map(DocumentResponse::from)
 				.toList();

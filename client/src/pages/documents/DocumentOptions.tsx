@@ -1,10 +1,12 @@
 import { Link, Navigate, useParams } from 'react-router'
 import authService from '../../services/authservice'
 import GroupManagement from './GroupManagement'
+import useDocumentSettingsAccess from './useDocumentSettingsAccess'
 
 function DocumentOptions() {
   const user = authService.getCurrentUser()
   const { documentId } = useParams()
+  const access = useDocumentSettingsAccess(documentId ?? '', user?.id ?? '')
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -29,7 +31,22 @@ function DocumentOptions() {
         <span className="text-[10px] font-bold tracking-[1.4px] text-[#737077] uppercase">DOCUMENT OPTIONS</span>
         <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Document settings</h1>
         <p className="mt-3 break-all text-sm leading-7 text-[#77747b]">Document ID: {documentId}</p>
-        <GroupManagement documentId={documentId} key={documentId} />
+        {access.isLoading && (
+          <p className="mt-10 rounded-2xl border border-black/10 bg-white p-6 text-sm text-[#77747b]">
+            Loading document access...
+          </p>
+        )}
+        {access.error && <p className="mt-10 text-sm text-red-700" role="alert">{access.error}</p>}
+        {!access.isLoading && !access.error && (
+          <>
+            {!access.canManage && (
+              <p className="mt-4 text-sm text-[#77747b]">
+                You can view access groups. Only document administrators can make changes.
+              </p>
+            )}
+            <GroupManagement canManage={access.canManage} documentId={documentId} key={documentId} />
+          </>
+        )}
       </section>
     </main>
   )

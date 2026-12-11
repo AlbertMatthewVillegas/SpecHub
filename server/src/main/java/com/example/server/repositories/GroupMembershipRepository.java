@@ -12,6 +12,8 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
 
 	List<GroupMembership> findAllByGroupIdOrderByAddedAtAsc(UUID groupId);
 
+	List<GroupMembership> findAllByUserIdOrderByAddedAtAsc(UUID userId);
+
 	Optional<GroupMembership> findByGroupIdAndUserId(UUID groupId, UUID userId);
 
 	boolean existsByGroupIdAndUserId(UUID groupId, UUID userId);

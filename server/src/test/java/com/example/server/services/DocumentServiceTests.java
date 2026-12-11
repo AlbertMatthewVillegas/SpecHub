@@ -16,9 +16,13 @@ import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
+import com.example.server.entities.Group;
+import com.example.server.entities.GroupMembership;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentRepository;
+import com.example.server.repositories.GroupMembershipRepository;
+import com.example.server.repositories.GroupRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,12 +40,56 @@ class DocumentServiceTests {
 	private BranchRepository branches;
 	@Mock
 	private CommitRepository commits;
+	@Mock
+	private GroupRepository groups;
+	@Mock
+	private GroupMembershipRepository memberships;
 
 	private DocumentService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new DocumentService(documents, branches, commits);
+		service = new DocumentService(documents, branches, commits, groups, memberships);
+	}
+
+	@Test
+	void getDocumentsIncludesDocumentsFromGroupsTheUserBelongsTo() {
+		UUID userId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		UUID ownedDocumentId = UUID.randomUUID();
+		UUID memberDocumentId = UUID.randomUUID();
+		GroupMembership membership = new GroupMembership();
+		membership.setGroupId(groupId);
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(memberDocumentId);
+		Document ownedDocument = new Document();
+		ownedDocument.setId(ownedDocumentId);
+		Document memberDocument = new Document();
+		memberDocument.setId(memberDocumentId);
+		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of(membership));
+		when(groups.findAllById(List.of(groupId))).thenReturn(List.of(group));
+		when(documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(memberDocumentId)))
+				.thenReturn(List.of(memberDocument, ownedDocument));
+
+		List<DocumentResponse> result = service.getDocuments(userId);
+
+		assertEquals(List.of(memberDocumentId, ownedDocumentId), result.stream().map(DocumentResponse::id).toList());
+		verify(documents).findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(memberDocumentId));
+	}
+
+	@Test
+	void getDocumentsFallsBackToOwnedDocumentsWhenUserHasNoGroupMemberships() {
+		UUID userId = UUID.randomUUID();
+		Document ownedDocument = new Document();
+		ownedDocument.setId(UUID.randomUUID());
+		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of());
+		when(documents.findAllByOwnerIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of(ownedDocument));
+
+		List<DocumentResponse> result = service.getDocuments(userId);
+
+		assertEquals(List.of(ownedDocument.getId()), result.stream().map(DocumentResponse::id).toList());
+		verify(documents).findAllByOwnerIdOrderByUpdatedAtDesc(userId);
 	}
 
 	@Test

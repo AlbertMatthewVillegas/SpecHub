@@ -2,14 +2,15 @@ import type { Group } from '../../../entities/access'
 
 type GroupRowActionsProps = {
   group: Group
+  canManage: boolean
   isEditing: boolean
   isSaving: boolean
   onRename: () => void
   onDelete: (group: Group) => void
 }
 
-function GroupRowActions({ group, isEditing, isSaving, onRename, onDelete }: GroupRowActionsProps) {
-  if (isEditing) {
+function GroupRowActions({ group, canManage, isEditing, isSaving, onRename, onDelete }: GroupRowActionsProps) {
+  if (!canManage || isEditing) {
     return null
   }
 

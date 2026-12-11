@@ -26,8 +26,8 @@ public class DocumentController {
 	}
 
 	@GetMapping
-	public List<DocumentResponse> getDocuments(@AuthenticationPrincipal UUID ownerId) {
-		return documentService.getDocuments(ownerId);
+	public List<DocumentResponse> getDocuments(@AuthenticationPrincipal UUID userId) {
+		return documentService.getDocuments(userId);
 	}
 
 	@PostMapping("/create")
