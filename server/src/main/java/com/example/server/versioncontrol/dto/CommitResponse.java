@@ -12,6 +12,8 @@ public record CommitResponse(
 		UUID authorId,
 		String rationale,
 		String contentHash,
+		boolean isRestore,
+		UUID restoredFromCommitId,
 		Instant createdAt) {
 
 	public static CommitResponse from(Commit commit) {
@@ -22,6 +24,8 @@ public record CommitResponse(
 				commit.getAuthorId(),
 				commit.getRationale(),
 				commit.getContentHash(),
+				commit.isRestore(),
+				commit.getRestoredFromCommitId(),
 				commit.getCreatedAt());
 	}
 }

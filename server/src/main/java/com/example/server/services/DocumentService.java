@@ -230,11 +230,26 @@ public class DocumentService {
 	/** FR-1.1 (Must): Get a branch's current content for the editor. {@code branchId} defaults to the default branch. */
 	@Transactional(readOnly = true)
 	public DocumentContentResponse getDocumentContent(UUID actorId, UUID documentId, UUID branchId) {
+		return getDocumentContent(actorId, documentId, branchId, null);
+	}
+
+	/**
+	 * FR-1.1 (Must), FR-2.4 (Must): Get the content of a branch's head, or with {@code commitId} the content of
+	 * that earlier version of the document, read alongside the branch it is viewed from.
+	 */
+	@Transactional(readOnly = true)
+	public DocumentContentResponse getDocumentContent(UUID actorId, UUID documentId, UUID branchId, UUID commitId) {
 		requireAuthenticated(actorId);
 		Document document = findDocument(documentId);
 		accessService.requireDocumentPermission(actorId, documentId, Permission.VIEW);
 		Branch branch = findActiveBranch(document, branchId);
-		return toContent(document, branch, branch.getHeadCommitId());
+		if (commitId == null) {
+			return toContent(actorId, document, branch, branch.getHeadCommitId());
+		}
+		Commit commit = commits.findById(commitId)
+				.filter(value -> documentId.equals(value.getDocumentId()))
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commit not found"));
+		return toContent(actorId, document, branch, commit.getId());
 	}
 
 	/**
@@ -257,7 +272,8 @@ public class DocumentService {
 				actorId, new CreateCommitRequest(branch.getId(), request.rationale()), newBlocks);
 		deleteDrafts(documentId, branch.getId(), actorId);
 		touch(document);
-		return toContent(document, branch, commit.id());
+		branch.setHeadCommitId(commit.id());
+		return toContent(actorId, document, branch, commit.id());
 	}
 
 	/**
@@ -284,12 +300,13 @@ public class DocumentService {
 			changed |= current.get(index) != renumbered.get(index);
 		}
 		if (!changed) {
-			return new RenumberClausesResponse(false, toContent(document, branch, branch.getHeadCommitId()));
+			return new RenumberClausesResponse(false, toContent(actorId, document, branch, branch.getHeadCommitId()));
 		}
 		CommitResponse commit = versionControl.createCommit(
 				actorId, new CreateCommitRequest(branch.getId(), "Renumber clauses"), toBlocks(renumbered));
 		touch(document);
-		return new RenumberClausesResponse(true, toContent(document, branch, commit.id()));
+		branch.setHeadCommitId(commit.id());
+		return new RenumberClausesResponse(true, toContent(actorId, document, branch, commit.id()));
 	}
 
 	/** FR-1.3 (Should): List a document's comments and replies, oldest first. */
@@ -496,8 +513,9 @@ public class DocumentService {
 		touch(document);
 		ImportExportRecord record = saveRecord(
 				documentId, commit.id(), actorId, ImportExportDirection.IMPORT, request.format(), fileName, false);
+		branch.setHeadCommitId(commit.id());
 		return new ImportDocumentResponse(
-				toContent(document, branch, commit.id()), ImportExportRecordResponse.from(record));
+				toContent(actorId, document, branch, commit.id()), ImportExportRecordResponse.from(record));
 	}
 
 	/**
@@ -523,9 +541,7 @@ public class DocumentService {
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document version not found"));
 
 		boolean isApproved = commit.getId().equals(document.getApprovedCommitId());
-		String warning = isApproved ? null : document.getApprovedCommitId() == null
-				? "This document has no approved version yet. This export is a working copy."
-				: "This export is not the approved version of this document.";
+		String warning = VersionControlService.nonApprovedWarning(document, commit.getId());
 		String baseName = cleanFileName(document.getTitle());
 		if (baseName.isEmpty()) {
 			baseName = "document";
@@ -565,22 +581,31 @@ public class DocumentService {
 				ImportExportRecordResponse.from(record), warning, fileName, contentType, content);
 	}
 
-	private DocumentContentResponse toContent(Document document, Branch branch, UUID headCommitId) {
-		List<DocumentBlockResponse> headBlocks = headCommitId == null
+	private DocumentContentResponse toContent(UUID actorId, Document document, Branch branch, UUID commitId) {
+		List<DocumentBlockResponse> headBlocks = commitId == null
 				? List.of()
-				: blocks.findAllByCommitIdOrderByPositionAsc(headCommitId)
+				: blocks.findAllByCommitIdOrderByPositionAsc(commitId)
 						.stream()
 						.map(DocumentBlockResponse::from)
 						.toList();
-		boolean isApproved = headCommitId != null && headCommitId.equals(document.getApprovedCommitId());
+		boolean isApproved = commitId != null && commitId.equals(document.getApprovedCommitId());
 		return new DocumentContentResponse(
 				DocumentResponse.from(document),
 				branch.getId(),
 				branch.getName(),
-				headCommitId,
+				branch.getHeadCommitId(),
+				commitId,
 				document.getApprovedCommitId(),
 				isApproved,
+				VersionControlService.nonApprovedWarning(document, commitId),
+				permissionsOf(actorId, document.getId()),
 				headBlocks);
+	}
+
+	/** What the actor may do, so the editor only offers allowed actions; the server checks each action anyway. */
+	private List<Permission> permissionsOf(UUID actorId, UUID documentId) {
+		List<Permission> permissions = accessService.getDocumentPermissions(actorId, documentId);
+		return permissions == null ? List.of() : permissions;
 	}
 
 	/** Validates editor blocks and turns them into unsaved {@link DocumentBlock}s with content hashes. */

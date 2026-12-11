@@ -9,4 +9,10 @@ import static com.example.server.entities.EntityEnums.ChangeRequestStatus;
 
 public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UUID> {
 	List<ChangeRequest> findAllBySourceBranchIdAndStatus(UUID sourceBranchId, ChangeRequestStatus status);
+
+	boolean existsBySourceBranchIdAndStatus(UUID sourceBranchId, ChangeRequestStatus status);
+
+	List<ChangeRequest> findAllByDocumentIdOrderByCreatedAtDesc(UUID documentId);
+
+	boolean existsByTargetBranchIdAndStatus(UUID targetBranchId, ChangeRequestStatus status);
 }

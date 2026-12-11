@@ -11,4 +11,6 @@ public interface ComplianceCheckRunRepository extends JpaRepository<ComplianceCh
 	List<ComplianceCheckRun> findAllByDocumentIdOrderByStartedAtDesc(UUID documentId);
 
 	Optional<ComplianceCheckRun> findByIdAndDocumentId(UUID id, UUID documentId);
+
+	Optional<ComplianceCheckRun> findFirstByChangeRequestIdOrderByStartedAtDesc(UUID changeRequestId);
 }

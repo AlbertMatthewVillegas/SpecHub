@@ -37,6 +37,16 @@ class VersionControlServiceTests {
 	@Mock
 	private DocumentBlockRepository blocks;
 	@Mock
+	private com.example.server.repositories.DocumentRepository documents;
+	@Mock
+	private com.example.server.repositories.UserRepository users;
+	@Mock
+	private com.example.server.repositories.ChangeRequestRepository changeRequests;
+	@Mock
+	private com.example.server.repositories.BranchProtectionRepository branchProtections;
+	@Mock
+	private com.example.server.repositories.TagRepository tags;
+	@Mock
 	private AccessService accessService;
 	@Mock
 	private ComplianceService complianceService;
@@ -45,7 +55,7 @@ class VersionControlServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, accessService, complianceService);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService);
 	}
 
 	@Test

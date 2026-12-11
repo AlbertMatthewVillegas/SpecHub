@@ -20,6 +20,8 @@ function DocumentFileActions({ session }: { session: DocumentSession }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const { status, pendingFileAction, recovery } = session.state
   const isDisabled = status !== 'ready' || pendingFileAction !== null || recovery !== null
+  /** Earlier versions are read-only: they can be exported but not changed. */
+  const isEditDisabled = isDisabled || session.isViewingVersion
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -55,7 +57,7 @@ function DocumentFileActions({ session }: { session: DocumentSession }) {
     <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 pl-2">
       <button
         className={buttonClassName}
-        disabled={isDisabled}
+        disabled={isEditDisabled}
         onClick={session.renumberClauses}
         title="Renumber typed clause numbers (1, 1.1, 2, ...) in sequence"
         type="button"
@@ -70,7 +72,7 @@ function DocumentFileActions({ session }: { session: DocumentSession }) {
         ref={inputRef}
         type="file"
       />
-      <button className={buttonClassName} disabled={isDisabled} onClick={() => inputRef.current?.click()} type="button">
+      <button className={buttonClassName} disabled={isEditDisabled} onClick={() => inputRef.current?.click()} type="button">
         {pendingFileAction === 'import'
           ? <Loader2 aria-hidden="true" className="animate-spin" size={14} />
           : <Upload aria-hidden="true" size={14} />}

@@ -120,7 +120,7 @@ function useDocumentComments(
     setState((current) => ({ ...current, busyId: 'new', error: '' }))
     try {
       const comment = await documentService.addComment(documentId, {
-        commitId: content?.headCommitId ?? null,
+        commitId: content?.commitId ?? null,
         blockId: isSavedText ? saved.id : null,
         anchorStart: isSavedText ? anchor.start : null,
         anchorEnd: isSavedText ? anchor.end : null,
@@ -133,7 +133,7 @@ function useDocumentComments(
       setState((current) => ({ ...current, busyId: null, error: errorMessage(error, 'Unable to add the comment.') }))
       return false
     }
-  }, [content?.headCommitId, documentId, getSavedBlock, state.composing])
+  }, [content?.commitId, documentId, getSavedBlock, state.composing])
 
   const reply = useCallback(async (commentId: string, body: string): Promise<boolean> => {
     setState((current) => ({ ...current, busyId: commentId, error: '' }))
@@ -167,7 +167,7 @@ function useDocumentComments(
     if (!editor) {
       return false
     }
-    const nodeKey: NodeKey | null = comment.blockId && comment.commitId === content?.headCommitId
+    const nodeKey: NodeKey | null = comment.blockId && comment.commitId === content?.commitId
       ? findNodeKeyForBlock(comment.blockId)
       : null
     const blocks = readDocumentBlocks(editor.getEditorState())
@@ -194,7 +194,7 @@ function useDocumentComments(
     })
     editor.focus()
     return true
-  }, [content?.headCommitId, editorRef, findNodeKeyForBlock])
+  }, [content?.commitId, editorRef, findNodeKeyForBlock])
 
   return { state, open, close, startComment, cancelCompose, submitComment, reply, setResolved, reveal }
 }

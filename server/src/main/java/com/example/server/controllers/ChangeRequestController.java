@@ -1,16 +1,28 @@
 package com.example.server.controllers;
 
+import java.util.List;
 import java.util.UUID;
 
+import com.example.server.change_requests.dto.ChangeRequestCommentResponse;
+import com.example.server.change_requests.dto.ChangeRequestDetailResponse;
 import com.example.server.change_requests.dto.ChangeRequestResponse;
+import com.example.server.change_requests.dto.ChangeRequestSummary;
+import com.example.server.change_requests.dto.CloseChangeRequestRequest;
+import com.example.server.change_requests.dto.CreateChangeRequestCommentRequest;
 import com.example.server.change_requests.dto.CreateChangeRequestRequest;
+import com.example.server.change_requests.dto.MergeChangeRequestRequest;
+import com.example.server.change_requests.dto.MergeStatusResponse;
+import com.example.server.change_requests.dto.ResolveConflictRequest;
+import com.example.server.entities.EntityEnums.ChangeRequestStatus;
 import com.example.server.services.ChangeRequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,48 +43,81 @@ public class ChangeRequestController {
 		return changeRequestService.createChangeRequest(actorId, request);
 	}
 
-	@PostMapping("/conflicts/detect")
-	public void detectConflicts() {
-		changeRequestService.detectConflicts();
+	@GetMapping
+	public List<ChangeRequestSummary> listChangeRequests(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID documentId,
+			@RequestParam(required = false) ChangeRequestStatus status) {
+		return changeRequestService.listChangeRequests(actorId, documentId, status);
 	}
 
-	@GetMapping("/conflicts")
-	public void getConflictView() {
-		changeRequestService.getConflictView();
+	@GetMapping("/{changeRequestId}")
+	public ChangeRequestDetailResponse getChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId) {
+		return changeRequestService.getChangeRequest(actorId, changeRequestId);
 	}
 
-	@PostMapping("/conflicts/resolve")
-	public void resolveConflict() {
-		changeRequestService.resolveConflict();
+	@PostMapping("/{changeRequestId}/conflicts/detect")
+	public MergeStatusResponse detectConflicts(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId) {
+		return changeRequestService.detectConflicts(actorId, changeRequestId);
 	}
 
-	@PostMapping("/merge")
-	public void mergeChangeRequest() {
-		changeRequestService.mergeChangeRequest();
+	@GetMapping("/{changeRequestId}/conflicts")
+	public MergeStatusResponse getConflictView(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId) {
+		return changeRequestService.getConflictView(actorId, changeRequestId);
 	}
 
-	@PostMapping("/conflicts/assert-resolved")
-	public void assertNoUnresolvedConflicts() {
-		changeRequestService.assertNoUnresolvedConflicts();
+	@PostMapping("/{changeRequestId}/conflicts/{conflictId}/resolve")
+	public MergeStatusResponse resolveConflict(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId,
+			@PathVariable UUID conflictId,
+			@RequestBody ResolveConflictRequest request) {
+		return changeRequestService.resolveConflict(actorId, changeRequestId, conflictId, request);
 	}
 
-	@PostMapping("/comments")
-	public void commentOnChangeRequest() {
-		changeRequestService.commentOnChangeRequest();
+	@PostMapping("/{changeRequestId}/conflicts/assert-resolved")
+	public MergeStatusResponse assertNoUnresolvedConflicts(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId) {
+		return changeRequestService.assertNoUnresolvedConflicts(actorId, changeRequestId);
 	}
 
-	@PostMapping("/reject")
-	public void rejectChangeRequest() {
-		changeRequestService.rejectChangeRequest();
+	@PostMapping("/{changeRequestId}/merge")
+	public ChangeRequestDetailResponse mergeChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId,
+			@RequestBody MergeChangeRequestRequest request) {
+		return changeRequestService.mergeChangeRequest(actorId, changeRequestId, request);
 	}
 
-	@PostMapping("/withdraw")
-	public void withdrawChangeRequest() {
-		changeRequestService.withdrawChangeRequest();
+	@PostMapping("/{changeRequestId}/comments")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ChangeRequestCommentResponse commentOnChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId,
+			@RequestBody CreateChangeRequestCommentRequest request) {
+		return changeRequestService.commentOnChangeRequest(actorId, changeRequestId, request);
 	}
 
-	@PostMapping("/outcome")
-	public void recordChangeRequestOutcome() {
-		changeRequestService.recordChangeRequestOutcome();
+	@PostMapping("/{changeRequestId}/reject")
+	public ChangeRequestDetailResponse rejectChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId,
+			@RequestBody(required = false) CloseChangeRequestRequest request) {
+		return changeRequestService.rejectChangeRequest(actorId, changeRequestId, request);
+	}
+
+	@PostMapping("/{changeRequestId}/withdraw")
+	public ChangeRequestDetailResponse withdrawChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID changeRequestId,
+			@RequestBody(required = false) CloseChangeRequestRequest request) {
+		return changeRequestService.withdrawChangeRequest(actorId, changeRequestId, request);
 	}
 }

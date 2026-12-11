@@ -29,9 +29,16 @@ export interface DocumentContent {
   document: DocumentSummary & { defaultBranchId: UUID }
   branchId: UUID
   branchName: string
+  /** The branch's current head, which new versions are based on. */
   headCommitId: UUID | null
+  /** The commit shown: the head, or an earlier version when one was asked for. */
+  commitId: UUID | null
   approvedCommitId: UUID | null
   isApprovedVersion: boolean
+  /** FR-2.7: the warning to show with this version; null when it is the approved version. */
+  warning: string | null
+  /** The current user's permissions on the document, such as COMMIT or SET_APPROVED_VERSION. */
+  permissions: string[]
   blocks: DocumentBlockItem[]
 }
 
@@ -135,6 +142,7 @@ const errorMessages: Record<string, Partial<Record<number, string>>> = {
   'renumber clauses': {
     409: 'Someone saved a newer version of this document. Reload before renumbering.',
   },
+  'load version': { 404: 'This version or branch could not be found.' },
   'add comment': { 400: 'The comment could not be added. Check its text and try again.' },
   'reply to comment': { 400: 'The reply could not be added. Check its text and try again.' },
   'autosave draft': { 400: 'Your draft could not be autosaved.' },
@@ -218,8 +226,12 @@ function isContent(value: unknown): value is DocumentContent {
     && typeof value.branchId === 'string'
     && typeof value.branchName === 'string'
     && (value.headCommitId === null || typeof value.headCommitId === 'string')
+    && (value.commitId === null || typeof value.commitId === 'string')
     && (value.approvedCommitId === null || typeof value.approvedCommitId === 'string')
     && typeof value.isApprovedVersion === 'boolean'
+    && (value.warning === null || typeof value.warning === 'string')
+    && Array.isArray(value.permissions)
+    && value.permissions.every((permission) => typeof permission === 'string')
     && Array.isArray(value.blocks)
     && value.blocks.every(isBlock)
 }
@@ -307,8 +319,20 @@ const documentService = {
     return parseDocumentResponse(response)
   },
   /** FR-1.1 (Must): Get a branch's current content; the default branch when none is given. */
-  async getDocumentContent(documentId: UUID, branchId?: UUID | null): Promise<DocumentContent> {
-    const response = await requestDocuments(documentPath(documentId, '/content', branchId), 'load document')
+  async getDocumentContent(
+    documentId: UUID,
+    options: { branchId?: UUID | null, commitId?: UUID | null } = {},
+  ): Promise<DocumentContent> {
+    const query = new URLSearchParams()
+    if (options.branchId) {
+      query.set('branchId', options.branchId)
+    }
+    if (options.commitId) {
+      query.set('commitId', options.commitId)
+    }
+    const search = query.toString() ? `?${query.toString()}` : ''
+    const response = await requestDocuments(
+      `/${encodeURIComponent(documentId)}/content${search}`, options.commitId ? 'load version' : 'load document')
     return parse(response, isContent)
   },
   /** FR-1.1 (Must): Update document blocks. Saves them as a new version (commit) on the branch. */

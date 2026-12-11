@@ -14,6 +14,8 @@ import ComplianceRules from './pages/compliance/ComplianceRules'
 import ComplianceRuleEditor from './pages/compliance/ComplianceRuleEditor'
 import ComplianceCheckResults from './pages/compliance/ComplianceCheckResults'
 import LazyWordEditor from './pages/word-editor/LazyWordEditor'
+import ChangeRequestList from './pages/change-requests/ChangeRequestList'
+import ChangeRequestPage from './pages/change-requests/ChangeRequestPage'
 
 function SessionExpiryRedirect() {
   const navigate = useNavigate()
@@ -39,6 +41,8 @@ function App() {
         <Route path="/home" element={<Home />} />
         <Route path="/documents/new" element={<CreateDocument />} />
         <Route path="/documents/:documentId/editor" element={<LazyWordEditor />} />
+        <Route path="/documents/:documentId/change-requests" element={<ChangeRequestList />} />
+        <Route path="/documents/:documentId/change-requests/:changeRequestId" element={<ChangeRequestPage />} />
         <Route path="/document-options/:documentId" element={<DocumentOptions />} />
         <Route path="/compliance" element={<Navigate to="/home" replace />} />
         <Route path="/compliance/:documentId/rules" element={<ComplianceRules />} />

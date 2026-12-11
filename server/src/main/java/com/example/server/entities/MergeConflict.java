@@ -26,6 +26,14 @@ public class MergeConflict {
 	private UUID id;
 	private UUID changeRequestId;
 	private UUID blockId;
+	/** The merge this conflict belongs to: it is only valid while the branches are at these commits. */
+	private UUID baseCommitId;
+	private UUID sourceCommitId;
+	private UUID targetCommitId;
+	/** Order among the merge's conflicts, from 0. */
+	private int conflictIndex;
+	/** Identifies the conflicting content, so a resolution carries over when the same conflict is detected again. */
+	private String signature;
 	@JdbcTypeCode(SqlTypes.JSON)
 	private Object baseContent;
 	@JdbcTypeCode(SqlTypes.JSON)

@@ -24,7 +24,10 @@ public class Document {
 	private String description;
 	private UUID ownerId;
 	private UUID defaultBranchId;
+	/** The document's single approved, official version (FR-2.6); null until one is set. */
 	private UUID approvedCommitId;
+	private UUID approvedById;
+	private Instant approvedAt;
 	private Instant createdAt;
 	private Instant updatedAt;
 }

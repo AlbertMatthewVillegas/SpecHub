@@ -60,8 +60,9 @@ public class DocumentController {
 	public DocumentContentResponse getDocumentContent(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestParam(required = false) UUID branchId) {
-		return documentService.getDocumentContent(actorId, documentId, branchId);
+			@RequestParam(required = false) UUID branchId,
+			@RequestParam(required = false) UUID commitId) {
+		return documentService.getDocumentContent(actorId, documentId, branchId, commitId);
 	}
 
 	@PutMapping("/{documentId}/blocks")

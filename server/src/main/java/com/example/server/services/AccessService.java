@@ -281,6 +281,16 @@ public class AccessService {
 		}
 	}
 
+	/** The actor's own permissions on a document; requires access to the document. */
+	@Transactional(readOnly = true)
+	public List<Permission> getDocumentPermissions(UUID actorId, UUID documentId) {
+		return getDocumentUsers(actorId, documentId).stream()
+				.filter(user -> user.userId().equals(actorId))
+				.findFirst()
+				.map(DocumentAccessUserResponse::permissions)
+				.orElse(List.of());
+	}
+
 	@Transactional(readOnly = true)
 	public void requireDocumentAccess(UUID actorId, UUID documentId) {
 		requireDocumentAccessInternal(actorId, documentId);

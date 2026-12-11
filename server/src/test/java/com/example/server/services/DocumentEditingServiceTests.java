@@ -161,6 +161,32 @@ class DocumentEditingServiceTests {
 	}
 
 	@Test
+	void earlierVersionIsReadAlongsideTheBranchHead() {
+		UUID olderCommitId = UUID.randomUUID();
+		Commit older = new Commit();
+		older.setId(olderCommitId);
+		older.setDocumentId(documentId);
+		document.setApprovedCommitId(olderCommitId);
+		when(commits.findById(olderCommitId)).thenReturn(Optional.of(older));
+		when(blocks.findAllByCommitIdOrderByPositionAsc(olderCommitId))
+				.thenReturn(List.of(block(DocumentBlockType.PARAGRAPH, "Old text", null)));
+
+		DocumentContentResponse content = service.getDocumentContent(actorId, documentId, branchId, olderCommitId);
+
+		assertEquals(headCommitId, content.headCommitId());
+		assertEquals(olderCommitId, content.commitId());
+		assertTrue(content.isApprovedVersion());
+		assertEquals("Old text", content.blocks().get(0).text());
+
+		Commit foreign = new Commit();
+		foreign.setId(UUID.randomUUID());
+		foreign.setDocumentId(UUID.randomUUID());
+		when(commits.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+		assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+				() -> service.getDocumentContent(actorId, documentId, branchId, foreign.getId())).getStatusCode());
+	}
+
+	@Test
 	void updateDocumentBlocksRefusesToOverwriteNewerBranchHead() {
 		ResponseStatusException exception = assertThrows(ResponseStatusException.class, () ->
 				service.updateDocumentBlocks(actorId, documentId, new UpdateDocumentBlocksRequest(
@@ -325,11 +351,11 @@ class DocumentEditingServiceTests {
 				actorId, documentId, new ExportDocumentRequest(FileFormat.MARKDOWN, null));
 
 		assertEquals("Supplier Quality Spec.md", response.fileName());
-		assertEquals("This export is not the approved version of this document.", response.warning());
+		assertEquals("This is not the approved version of this document.", response.warning());
 		assertFalse(response.record().isApprovedVersion());
 		assertEquals(ImportExportDirection.EXPORT, response.record().direction());
 		String markdown = new String(Base64.getDecoder().decode(response.content()), StandardCharsets.UTF_8);
-		assertTrue(markdown.startsWith("> **Warning:** This export is not the approved version"));
+		assertTrue(markdown.startsWith("> **Warning:** This is not the approved version"));
 		assertTrue(markdown.contains("# Scope"));
 		assertTrue(markdown.contains("1 Deliver on time"));
 	}
@@ -363,7 +389,7 @@ class DocumentEditingServiceTests {
 				actorId, documentId, new ExportDocumentRequest(FileFormat.DOCX, null));
 
 		assertNull(response.content());
-		assertEquals("This document has no approved version yet. This export is a working copy.", response.warning());
+		assertEquals("This document has no approved version yet. This is a working copy, not an official version.", response.warning());
 		verify(importExportRecords).save(any(ImportExportRecord.class));
 	}
 
@@ -395,6 +421,6 @@ class DocumentEditingServiceTests {
 	}
 
 	private CommitResponse commitResponse(UUID id) {
-		return new CommitResponse(id, documentId, branchId, actorId, "rationale", "hash", Instant.now());
+		return new CommitResponse(id, documentId, branchId, actorId, "rationale", "hash", false, null, Instant.now());
 	}
 }

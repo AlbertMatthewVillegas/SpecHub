@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.example.server.entities.ChangeRequest;
-import static com.example.server.entities.EntityEnums.ChangeRequestStatus;
+import com.example.server.entities.EntityEnums.ChangeRequestStatus;
 
 public record ChangeRequestResponse(
 		UUID id,
@@ -15,7 +15,12 @@ public record ChangeRequestResponse(
 		String description,
 		ChangeRequestStatus status,
 		UUID createdById,
-		Instant createdAt) {
+		UUID mergedCommitId,
+		UUID closedById,
+		Instant closedAt,
+		String closingComment,
+		Instant createdAt,
+		Instant updatedAt) {
 
 	public static ChangeRequestResponse from(ChangeRequest changeRequest) {
 		return new ChangeRequestResponse(
@@ -27,6 +32,11 @@ public record ChangeRequestResponse(
 				changeRequest.getDescription(),
 				changeRequest.getStatus(),
 				changeRequest.getCreatedById(),
-				changeRequest.getCreatedAt());
+				changeRequest.getMergedCommitId(),
+				changeRequest.getClosedById(),
+				changeRequest.getClosedAt(),
+				changeRequest.getClosingComment(),
+				changeRequest.getCreatedAt(),
+				changeRequest.getUpdatedAt());
 	}
 }

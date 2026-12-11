@@ -6,6 +6,7 @@ import documentService, {
   type DocumentContent,
   type DocumentExportFormat,
 } from '../../../services/documentService'
+import versionControlService from '../../../services/versionControlService'
 import {
   $renumberTypedClauses,
   blocksToEditorStateJson,
@@ -62,6 +63,40 @@ const initialState: DocumentSessionState = {
 
 function localDraftKey(userId: string, documentId: string, branchId: string) {
   return `spechub:draft:${userId}:${documentId}:${branchId}`
+}
+
+/** Marks a branch whose unsaved draft should be put back without asking the next time it opens in this tab. */
+function resumeKey(userId: string, documentId: string, branchId: string) {
+  return `spechub:resume:${userId}:${documentId}:${branchId}`
+}
+
+function setResume(key: string) {
+  try {
+    window.sessionStorage.setItem(key, '1')
+  } catch {
+    // Without session storage the draft is offered with the usual prompt instead.
+  }
+}
+
+/** Reads and clears the mark. */
+function takeResume(key: string): boolean {
+  try {
+    const marked = window.sessionStorage.getItem(key) === '1'
+    window.sessionStorage.removeItem(key)
+    return marked
+  } catch {
+    return false
+  }
+}
+
+/** Forgets a branch's draft on this device, such as after the branch is deleted. */
+export function forgetLocalDraft(userId: string, documentId: string, branchId: string) {
+  removeLocalDraft(localDraftKey(userId, documentId, branchId))
+  try {
+    window.sessionStorage.removeItem(resumeKey(userId, documentId, branchId))
+  } catch {
+    // Nothing to clean up when storage is unavailable.
+  }
 }
 
 function readLocalDraft(key: string): LocalDraft | null {
@@ -129,21 +164,38 @@ function base64ToBlob(content: string, contentType: string) {
   return new Blob([bytes], { type: contentType })
 }
 
+/** Which content the session opens: a branch (default: the document's default branch) and, optionally, an earlier version. */
+export type DocumentView = {
+  branchId: string | null
+  /** An earlier version to show read-only; null for the branch's latest content, which can be edited. */
+  commitId: string | null
+}
+
 /**
  * Loads a document's saved content into the editor and keeps it safe: autosaves drafts to the server
  * and to this device (FR-1.4), saves versions (FR-1.1), imports (FR-1.5) and exports (FR-1.6, FR-2.7).
- * Mount under a component keyed by documentId so state never carries across documents.
+ * With view.commitId it shows that earlier version read-only (FR-2.4) and keeps no drafts.
+ * Mount under a component keyed by document, branch and version so state never carries across them.
  */
-function useDocumentSession(documentId: string, userId: string, editorRef: RefObject<LexicalEditor | null>) {
+function useDocumentSession(
+  documentId: string,
+  userId: string,
+  editorRef: RefObject<LexicalEditor | null>,
+  view: DocumentView,
+) {
+  const { branchId: requestedBranchId, commitId: requestedCommitId } = view
+  const isViewingVersion = requestedCommitId !== null
   const [state, setState] = useState(initialState)
   const contentRef = useRef<DocumentContent | null>(null)
   /** The saved version as serialized editor state; the editor is dirty when it differs. */
   const baselineRef = useRef('')
   const savedBlocksRef = useRef(new Map<NodeKey, SavedBlockRef>())
   const autosaveTimerRef = useRef<number | undefined>(undefined)
-  const serverSaveRef = useRef<{ running: boolean, queued: string | null }>({ running: false, queued: null })
+  const serverSaveRef = useRef<{ running: Promise<void> | null, queued: string | null }>({ running: null, queued: null })
   const recoveryPendingRef = useRef(false)
   const suppressAutosaveRef = useRef(false)
+  /** The editor's latest state, so unsaved work can still be kept after the editor has unmounted. */
+  const latestStateRef = useRef<EditorState | null>(null)
   const unmountedRef = useRef(false)
 
   const update = useCallback((patch: Partial<DocumentSessionState>) => {
@@ -152,10 +204,11 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     }
   }, [])
 
+  /** Where this branch's draft is kept on this device; null while viewing an earlier version, which has no drafts. */
   const draftKey = useCallback(() => {
     const branchId = contentRef.current?.branchId
-    return branchId ? localDraftKey(userId, documentId, branchId) : null
-  }, [documentId, userId])
+    return branchId && !isViewingVersion ? localDraftKey(userId, documentId, branchId) : null
+  }, [documentId, isViewingVersion, userId])
 
   /** Records which saved block each editor node came from. */
   const mapSavedBlocks = useCallback((extracted: ExtractedDocumentBlock[], saved: DocumentBlockItem[]) => {
@@ -208,43 +261,46 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
       queue.queued = serialized
       return
     }
-    queue.running = true
     update({ autosave: { status: 'saving', savedAt: null } })
-    try {
-      let next: string | null = serialized
-      while (next !== null) {
-        const current: string = next
-        queue.queued = null
-        const draft = await documentService.autosaveDraft(documentId, {
-          branchId: content.branchId,
-          baseCommitId: content.headCommitId,
-          state: current,
-        })
-        next = queue.queued
-        if (next === null) {
-          update({ autosave: { status: 'saved', savedAt: draft.savedAt } })
+    const run = async () => {
+      try {
+        let next: string | null = serialized
+        while (next !== null) {
+          const current: string = next
+          queue.queued = null
+          const draft = await documentService.autosaveDraft(documentId, {
+            branchId: content.branchId,
+            baseCommitId: content.headCommitId,
+            state: current,
+          })
+          next = queue.queued
+          if (next === null) {
+            update({ autosave: { status: 'saved', savedAt: draft.savedAt } })
+          }
         }
+      } catch (error: unknown) {
+        const offline = error instanceof TypeError || !navigator.onLine
+        update({
+          autosave: { status: offline ? 'local' : 'error', savedAt: new Date().toISOString() },
+          ...(offline || !(error instanceof DocumentRequestError) ? {} : { message: { tone: 'error', text: error.message } }),
+        })
+      } finally {
+        queue.running = null
       }
-    } catch (error: unknown) {
-      const offline = error instanceof TypeError || !navigator.onLine
-      update({
-        autosave: { status: offline ? 'local' : 'error', savedAt: new Date().toISOString() },
-        ...(offline || !(error instanceof DocumentRequestError) ? {} : { message: { tone: 'error', text: error.message } }),
-      })
-    } finally {
-      queue.running = false
     }
+    queue.running = run()
+    await queue.running
   }, [documentId, update])
 
   /** Saves unsaved work to this device at once and to the server, or clears drafts if nothing changed. */
   const flushAutosave = useCallback(() => {
     window.clearTimeout(autosaveTimerRef.current)
-    const editor = editorRef.current
+    const editorState = editorRef.current?.getEditorState() ?? latestStateRef.current
     const key = draftKey()
-    if (!editor || !key || recoveryPendingRef.current) {
+    if (!editorState || !key || recoveryPendingRef.current) {
       return
     }
-    const serialized = serializeEditorState(editor.getEditorState())
+    const serialized = serializeEditorState(editorState)
     if (serialized === baselineRef.current) {
       removeLocalDraft(key)
       update({ isDirty: false })
@@ -261,14 +317,15 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     void saveDraftToServer(serialized)
   }, [draftKey, editorRef, saveDraftToServer, update])
 
-  const handleEditorChange = useCallback((_editorState: EditorState, tags: Set<string>) => {
-    if (tags.has(SESSION_LOAD_TAG) || !contentRef.current || suppressAutosaveRef.current) {
+  const handleEditorChange = useCallback((editorState: EditorState, tags: Set<string>) => {
+    if (tags.has(SESSION_LOAD_TAG) || !contentRef.current || suppressAutosaveRef.current || isViewingVersion) {
       return
     }
+    latestStateRef.current = editorState
     update({ isDirty: true })
     window.clearTimeout(autosaveTimerRef.current)
     autosaveTimerRef.current = window.setTimeout(flushAutosave, AUTOSAVE_DELAY_MS)
-  }, [flushAutosave, update])
+  }, [flushAutosave, isViewingVersion, update])
 
   // Load the saved version, then offer to recover any unsaved draft.
   useEffect(() => {
@@ -282,12 +339,20 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
 
     async function load(activeEditor: LexicalEditor) {
       try {
-        const content = await documentService.getDocumentContent(documentId)
+        const content = await documentService.getDocumentContent(documentId, {
+          branchId: requestedBranchId,
+          commitId: requestedCommitId,
+        })
         if (cancelled) {
           return
         }
         contentRef.current = content
         applyContent(activeEditor, content)
+        if (requestedCommitId !== null) {
+          // An earlier version is only for reading; it has no drafts to recover.
+          update({ status: 'ready', content })
+          return
+        }
 
         const key = localDraftKey(userId, documentId, content.branchId)
         const serverDraft = await documentService.recoverUnsavedDraft(documentId, content.branchId).catch(() => null)
@@ -317,6 +382,19 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
         if (!newest) {
           removeLocalDraft(key)
         }
+        // Coming back from another branch or version in this tab: put the draft back without asking,
+        // unless someone has saved a newer version in the meantime.
+        if (takeResume(resumeKey(userId, documentId, content.branchId)) && newest && !newest.isStale) {
+          try {
+            activeEditor.setEditorState(activeEditor.parseEditorState(newest.state), { tag: 'spechub-restore' })
+            savedBlocksRef.current = new Map()
+            activeEditor.setEditable(true)
+            update({ status: 'ready', content, recovery: null, isDirty: true })
+            return
+          } catch {
+            // An unreadable draft falls through to the usual recovery prompt.
+          }
+        }
         recoveryPendingRef.current = Boolean(newest)
         activeEditor.setEditable(!newest)
         update({ status: 'ready', content, recovery: newest ?? null })
@@ -331,7 +409,7 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     return () => {
       cancelled = true
     }
-  }, [applyContent, documentId, editorRef, update, userId])
+  }, [applyContent, documentId, editorRef, requestedBranchId, requestedCommitId, update, userId])
 
   // Keep unsaved work on this device when the page is hidden or closed, and retry when back online.
   useEffect(() => {
@@ -351,7 +429,15 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     }
   }, [flushAutosave])
 
+  // Keep unsaved work when the editor closes, such as on browser back or forward between versions.
+  const flushRef = useRef(flushAutosave)
+  useEffect(() => {
+    flushRef.current = flushAutosave
+  }, [flushAutosave])
   useEffect(() => () => {
+    if (autosaveTimerRef.current !== undefined) {
+      flushRef.current()
+    }
     unmountedRef.current = true
     window.clearTimeout(autosaveTimerRef.current)
   }, [])
@@ -510,7 +596,7 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     }
     update({ pendingFileAction: 'export', message: null })
     try {
-      const exported = await documentService.exportDocument(documentId, format, content.headCommitId)
+      const exported = await documentService.exportDocument(documentId, format, content.commitId ?? content.headCommitId)
       let blob: Blob
       if (exported.content === null) {
         const { exportDocx } = await import('../editor/docx/exportDocx')
@@ -551,6 +637,63 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
 
   const dismissMessage = useCallback(() => update({ message: null }), [update])
 
+  /** Whether the editor holds changes that are not in the saved version. */
+  const hasUnsavedChanges = useCallback(() => {
+    const editor = editorRef.current
+    return Boolean(editor && contentRef.current && !isViewingVersion && !recoveryPendingRef.current
+      && serializeEditorState(editor.getEditorState()) !== baselineRef.current)
+  }, [editorRef, isViewingVersion])
+
+  /**
+   * Call before opening another branch or version: keeps unsaved work as this branch's draft and marks it
+   * to be put back without a prompt when the user returns to this branch in this tab.
+   */
+  const leave = useCallback(() => {
+    const branchId = contentRef.current?.branchId
+    if (branchId && hasUnsavedChanges()) {
+      flushAutosave()
+      setResume(resumeKey(userId, documentId, branchId))
+    }
+  }, [documentId, flushAutosave, hasUnsavedChanges, userId])
+
+  /**
+   * Moves unsaved work to another branch that starts at {@code baseCommitId}, so it opens there,
+   * and clears it from this branch. Returns false when there was nothing to move.
+   */
+  const moveDraftTo = useCallback(async (branchId: string, baseCommitId: string | null): Promise<boolean> => {
+    const editor = editorRef.current
+    const content = contentRef.current
+    const key = draftKey()
+    if (!editor || !content || !key || !hasUnsavedChanges()) {
+      return false
+    }
+    window.clearTimeout(autosaveTimerRef.current)
+    const serialized = serializeEditorState(editor.getEditorState())
+    const moved = writeLocalDraft(localDraftKey(userId, documentId, branchId), {
+      baseCommitId,
+      state: serialized,
+      savedAt: new Date().toISOString(),
+    })
+    if (!moved) {
+      // Without local storage, the draft goes to the new branch on the server instead.
+      try {
+        await documentService.autosaveDraft(documentId, { branchId, baseCommitId, state: serialized })
+      } catch {
+        leave()
+        return false
+      }
+    }
+    setResume(resumeKey(userId, documentId, branchId))
+    // Nothing more is saved on this branch: what was in the editor now belongs to the new branch.
+    baselineRef.current = serialized
+    removeLocalDraft(key)
+    const queue = serverSaveRef.current
+    queue.queued = null
+    await queue.running
+    await documentService.discardDraft(documentId, content.branchId).catch(() => undefined)
+    return true
+  }, [documentId, draftKey, editorRef, hasUnsavedChanges, leave, userId])
+
   const getSavedBlock = useCallback((nodeKey: NodeKey) => savedBlocksRef.current.get(nodeKey) ?? null, [])
   const findNodeKeyForBlock = useCallback((blockId: string) => {
     for (const [nodeKey, saved] of savedBlocksRef.current) {
@@ -561,8 +704,61 @@ function useDocumentSession(documentId: string, userId: string, editorRef: RefOb
     return null
   }, [])
 
+  /** Shows the open branch's new name after it is renamed elsewhere in the editor. */
+  const setBranchName = useCallback((branchId: string, name: string) => {
+    const content = contentRef.current
+    if (content && content.branchId === branchId) {
+      contentRef.current = { ...content, branchName: name }
+      update({ content: contentRef.current })
+    }
+  }, [update])
+
+  /** FR-2.6, FR-2.7: Shows a newly approved version's effect on the open version's badge and warning. */
+  const applyApproval = useCallback(async (approvedCommitId: string) => {
+    const content = contentRef.current
+    if (!content) {
+      return
+    }
+    const shownCommitId = content.commitId ?? content.headCommitId
+    contentRef.current = {
+      ...content,
+      approvedCommitId,
+      isApprovedVersion: shownCommitId === approvedCommitId,
+      warning: shownCommitId === approvedCommitId ? null : content.warning,
+    }
+    update({ content: contentRef.current })
+    try {
+      const { warning } = await versionControlService.getNonApprovedWarning(documentId, shownCommitId)
+      if (contentRef.current) {
+        contentRef.current = { ...contentRef.current, warning }
+        update({ content: contentRef.current })
+      }
+    } catch {
+      // The badge is already right; the warning text refreshes on the next load.
+    }
+  }, [documentId, update])
+
+  /** Stops keeping drafts, such as when the open branch has been deleted. */
+  const abandon = useCallback(() => {
+    window.clearTimeout(autosaveTimerRef.current)
+    const editor = editorRef.current
+    const content = contentRef.current
+    if (editor && content) {
+      baselineRef.current = serializeEditorState(editor.getEditorState())
+      latestStateRef.current = null
+      forgetLocalDraft(userId, documentId, content.branchId)
+    }
+  }, [documentId, editorRef, userId])
+
   return {
     state,
+    isViewingVersion,
+    setBranchName,
+    applyApproval,
+    abandon,
+    hasUnsavedChanges,
+    leave,
+    moveDraftTo,
     handleEditorChange,
     saveVersion,
     restoreDraft,
