@@ -1,42 +1,11 @@
-import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
-import documentService, { type DocumentSummary } from '../../services/documentService'
+import DocumentList from './DocumentList'
+import useHome from './useHome'
 
 function Home() {
   const user = authService.getCurrentUser()
-  const userId = user?.id
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [loadError, setLoadError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    if (!userId) {
-      return
-    }
-
-    let isMounted = true
-    documentService.getDocuments()
-      .then((result) => {
-        if (isMounted) {
-          setDocuments(result)
-        }
-      })
-      .catch((error: unknown) => {
-        if (isMounted) {
-          setLoadError(error instanceof Error ? error.message : 'Unable to load your documents.')
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [userId])
+  const { documents, loadError, isLoading } = useHome(user?.id)
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -84,17 +53,7 @@ function Home() {
           ) : isLoading ? (
             <p className="rounded-xl border border-black/10 bg-white p-8 text-sm text-[#77747b]">Loading your documents...</p>
           ) : documents.length > 0 ? (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {documents.map((document) => (
-                <li className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)]" key={document.id}>
-                  <h3 className="font-display text-lg font-semibold">{document.title}</h3>
-                  {document.description && <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#77747b]">{document.description}</p>}
-                  <p className="mt-5 text-xs text-[#8d8990]">
-                    Created {new Date(document.createdAt).toLocaleDateString()}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <DocumentList documents={documents} />
           ) : (
             <div className="rounded-2xl border border-black/10 bg-white p-8 text-center shadow-[0_20px_60px_rgba(66,55,96,0.06)] sm:py-16">
               <span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#e9e3fa] text-xl text-[#51466f]">✳</span>

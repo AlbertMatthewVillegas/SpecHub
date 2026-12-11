@@ -10,6 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@blocknote/core": "^0.57.1",
+    "@blocknote/mantine": "^0.57.1",
+    "@blocknote/react": "^0.57.1",
+    "@mantine/core": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
     "@react-oauth/google": "^0.13.5",
     "@tailwindcss/vite": "^4.3.5",
     "lucide-react": "^1.89.0",

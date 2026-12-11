@@ -1,42 +1,13 @@
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
-import documentService from '../../services/documentService'
+import useCreateDocument from './useCreateDocument'
 
 function CreateDocument() {
   const user = authService.getCurrentUser()
-  const navigate = useNavigate()
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const { title, setTitle, description, setDescription, error, isSubmitting, handleSubmit } = useCreateDocument()
 
   if (!user) {
     return <Navigate to="/login" replace />
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmedTitle = title.trim()
-    if (!trimmedTitle) {
-      setError('Enter a document title to continue.')
-      return
-    }
-
-    setError('')
-    setIsSubmitting(true)
-    try {
-      await documentService.createDocument({
-        title: trimmedTitle,
-        description: description.trim(),
-      })
-      navigate('/home')
-    } catch (caughtError) {
-      setError(caughtError instanceof Error
-        ? caughtError.message
-        : 'Unable to create the document. Please try again.')
-      setIsSubmitting(false)
-    }
   }
 
   return (
