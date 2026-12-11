@@ -18,6 +18,7 @@ import lombok.Setter;
 public class Group {
 	@Id
 	private UUID id;
+	private UUID documentId;
 	private String name;
 	private String description;
 	private UUID createdById;

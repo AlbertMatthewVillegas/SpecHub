@@ -161,11 +161,11 @@ An `AI check` implementation is not present. Therefore AI-assisted advisory chec
 |---|---|---|---|
 | Not implemented | `authorizeAction()` | FR-6.7, FR-8.3, FR-8.5 | Empty server and client placeholder. |
 | Not implemented | `requirePermission()` | FR-6.7, FR-8.5 | Empty server and client placeholder. |
-| Not implemented | `createGroup()` | FR-8.1 | Empty server and client placeholder. |
-| Not implemented | `renameGroup()` | FR-8.1 | Empty server and client placeholder. |
-| Not implemented | `deleteGroup()` | FR-8.1 | Empty server and client placeholder. |
-| Not implemented | `addGroupMemberByEmail()` | FR-8.2 | Empty server and client placeholder. |
-| Not implemented | `removeGroupMember()` | FR-8.2 | Empty server and client placeholder. |
+| Implemented | `createGroup()` | FR-8.1 | Authenticated, document-scoped endpoint and client group manager. |
+| Implemented | `renameGroup()` | FR-8.1 | Creator- and document-scoped server endpoint and client group manager. |
+| Implemented | `deleteGroup()` | FR-8.1 | Creator- and document-scoped endpoint removes memberships, role assignments, and branch-protection references; client group manager. |
+| Implemented | `addGroupMemberByEmail()` | FR-8.2 | Document-scoped user search and add-to-group controls in the client. |
+| Implemented | `removeGroupMember()` | FR-8.2 | Document-scoped member listing and removal controls in the client. |
 | Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty server and client placeholder. |
 | Not implemented | `grantDocumentRole()` | FR-8.4 | Empty server and client placeholder. |
 | Not implemented | `revokeDocumentRole()` | FR-8.4 | Empty placeholder. |

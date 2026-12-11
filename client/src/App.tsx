@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-route
 import authService from './services/authservice'
 import Dashboard from './pages/dashboard/Dashboard'
 import CreateDocument from './pages/documents/CreateDocument'
+import DocumentOptions from './pages/documents/DocumentOptions'
 import ForgotPassword from './pages/login/ForgotPassword'
 import Hero from './pages/hero/Hero'
 import Home from './pages/home/Home'
@@ -33,6 +34,7 @@ function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/home" element={<Home />} />
         <Route path="/documents/new" element={<CreateDocument />} />
+        <Route path="/document-options/:documentId" element={<DocumentOptions />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

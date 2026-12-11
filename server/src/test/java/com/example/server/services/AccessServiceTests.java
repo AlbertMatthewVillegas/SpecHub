@@ -1,0 +1,354 @@
+package com.example.server.services;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.server.access.dto.CreateGroupRequest;
+import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.GroupResponse;
+import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.entities.BranchProtection;
+import com.example.server.entities.Group;
+import com.example.server.entities.GroupMembership;
+import com.example.server.entities.User;
+import com.example.server.repositories.BranchProtectionRepository;
+import com.example.server.repositories.DocumentRepository;
+import com.example.server.repositories.DocumentRoleAssignmentRepository;
+import com.example.server.repositories.GroupMembershipRepository;
+import com.example.server.repositories.GroupRepository;
+import com.example.server.repositories.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@ExtendWith(MockitoExtension.class)
+class AccessServiceTests {
+	@Mock
+	private GroupRepository groups;
+	@Mock
+	private DocumentRepository documents;
+	@Mock
+	private GroupMembershipRepository memberships;
+	@Mock
+	private DocumentRoleAssignmentRepository roleAssignments;
+	@Mock
+	private BranchProtectionRepository branchProtections;
+	@Mock
+	private UserRepository users;
+
+	private AccessService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new AccessService(groups, documents, memberships, roleAssignments, branchProtections, users);
+	}
+
+	@Test
+	void createGroupTrimsNameAndStoresCreator() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.save(any(Group.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		GroupResponse response = service.createGroup(
+				creatorId,
+				documentId,
+				new CreateGroupRequest("  Reviewers  ", null));
+
+		ArgumentCaptor<Group> groupCaptor = ArgumentCaptor.forClass(Group.class);
+		verify(groups).save(groupCaptor.capture());
+		Group group = groupCaptor.getValue();
+		assertEquals(documentId, group.getDocumentId());
+		assertEquals("Reviewers", group.getName());
+		assertEquals("", group.getDescription());
+		assertEquals(creatorId, group.getCreatedById());
+		assertEquals(group.getId(), response.id());
+		assertEquals(documentId, response.documentId());
+	}
+
+	@Test
+	void groupsAreListedOnlyForTheRequestedDocument() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(UUID.randomUUID());
+		group.setDocumentId(documentId);
+		group.setCreatedById(creatorId);
+		group.setName("Reviewers");
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(creatorId, documentId))
+				.thenReturn(java.util.List.of(group));
+
+		java.util.List<GroupResponse> result = service.getGroups(creatorId, documentId);
+
+		assertEquals(1, result.size());
+		assertEquals(documentId, result.get(0).documentId());
+		verify(groups).findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(creatorId, documentId);
+	}
+
+	@Test
+	void sameGroupNameCanExistInDifferentDocumentsWithoutSharingIdentity() {
+		UUID creatorId = UUID.randomUUID();
+		UUID firstDocumentId = UUID.randomUUID();
+		UUID secondDocumentId = UUID.randomUUID();
+		when(documents.existsByIdAndOwnerId(firstDocumentId, creatorId)).thenReturn(true);
+		when(documents.existsByIdAndOwnerId(secondDocumentId, creatorId)).thenReturn(true);
+		when(groups.save(any(Group.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		GroupResponse firstGroup = service.createGroup(
+				creatorId,
+				firstDocumentId,
+				new CreateGroupRequest("Reviewers", null));
+		GroupResponse secondGroup = service.createGroup(
+				creatorId,
+				secondDocumentId,
+				new CreateGroupRequest("Reviewers", null));
+
+		assertEquals(firstDocumentId, firstGroup.documentId());
+		assertEquals(secondDocumentId, secondGroup.documentId());
+		assertNotEquals(firstGroup.id(), secondGroup.id());
+	}
+
+	@Test
+	void renameGroupOnlyAllowsItsCreator() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(creatorId);
+		group.setName("Old name");
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+		when(groups.save(group)).thenReturn(group);
+
+		GroupResponse response = service.renameGroup(
+				creatorId,
+				documentId,
+				groupId,
+				new RenameGroupRequest("  Editors  "));
+
+		assertEquals("Editors", response.name());
+		verify(groups).save(group);
+	}
+
+	@Test
+	void renameGroupReturnsNotFoundForAnotherUsersGroup() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.empty());
+
+		ResponseStatusException exception = assertThrows(
+				ResponseStatusException.class,
+				() -> service.renameGroup(creatorId, documentId, groupId, new RenameGroupRequest("Editors")));
+
+		assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+		verify(groups, never()).save(any(Group.class));
+	}
+
+	@Test
+	void deleteGroupRemovesMembershipsAndRoleAssignments() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(creatorId);
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+
+		service.deleteGroup(creatorId, documentId, groupId);
+
+		verify(memberships).deleteAllByGroupId(groupId);
+		verify(roleAssignments).deleteAllByGroupId(groupId);
+		verify(groups).delete(group);
+	}
+
+	@Test
+	void deleteGroupRemovesItFromBranchProtectionRules() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		UUID otherGroupId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(creatorId);
+		BranchProtection protection = new BranchProtection();
+		protection.setAllowedApproverGroupIds(java.util.List.of(groupId, otherGroupId));
+		protection.setAllowedMergerGroupIds(java.util.List.of(groupId));
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, creatorId, documentId)).thenReturn(Optional.of(group));
+		when(branchProtections.findAll()).thenReturn(java.util.List.of(protection));
+
+		service.deleteGroup(creatorId, documentId, groupId);
+
+		assertEquals(java.util.List.of(otherGroupId), protection.getAllowedApproverGroupIds());
+		assertEquals(java.util.List.of(), protection.getAllowedMergerGroupIds());
+		verify(branchProtections).save(protection);
+	}
+
+	@Test
+	void createGroupRejectsDocumentsOwnedByAnotherUser() {
+		UUID creatorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		when(documents.existsByIdAndOwnerId(documentId, creatorId)).thenReturn(false);
+
+		ResponseStatusException exception = assertThrows(
+				ResponseStatusException.class,
+				() -> service.createGroup(creatorId, documentId, new CreateGroupRequest("Reviewers", null)));
+
+		assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+		verify(groups, never()).save(any(Group.class));
+	}
+
+	@Test
+	void addGroupMemberByEmailAddsUserToTheDocumentGroup() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(actorId);
+		User user = new User();
+		user.setId(memberId);
+		user.setEmail("member@example.com");
+		user.setDisplayName("Member");
+		user.setActive(true);
+		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(users.findByEmailIgnoreCase("member@example.com")).thenReturn(Optional.of(user));
+		when(memberships.existsByGroupIdAndUserId(groupId, memberId)).thenReturn(false);
+		when(memberships.save(any(GroupMembership.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		var response = service.addGroupMemberByEmail(
+				actorId,
+				documentId,
+				groupId,
+				new AddGroupMemberRequest("  MEMBER@example.com "));
+
+		ArgumentCaptor<GroupMembership> membershipCaptor = ArgumentCaptor.forClass(GroupMembership.class);
+		verify(memberships).save(membershipCaptor.capture());
+		assertEquals(groupId, membershipCaptor.getValue().getGroupId());
+		assertEquals(memberId, membershipCaptor.getValue().getUserId());
+		assertEquals(actorId, membershipCaptor.getValue().getAddedById());
+		assertEquals(memberId, response.userId());
+		assertEquals("member@example.com", response.email());
+	}
+
+	@Test
+	void searchGroupUsersOnlyReturnsNonMembersForTheRequestedGroup() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(actorId);
+		User user = new User();
+		user.setId(UUID.randomUUID());
+		user.setEmail("member@example.com");
+		user.setDisplayName("Member");
+		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		GroupMembership existingMembership = new GroupMembership();
+		existingMembership.setGroupId(groupId);
+		existingMembership.setUserId(UUID.randomUUID());
+		User existingMember = new User();
+		existingMember.setId(existingMembership.getUserId());
+		User matchingCandidate = new User();
+		matchingCandidate.setId(UUID.randomUUID());
+		matchingCandidate.setEmail("candidate@example.com");
+		matchingCandidate.setDisplayName("Member Candidate");
+		when(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId))
+				.thenReturn(java.util.List.of(existingMembership));
+		when(users.searchActiveUsers(
+				"Member",
+				actorId,
+				org.springframework.data.domain.PageRequest.of(0, 10)))
+				.thenReturn(java.util.List.of(existingMember, matchingCandidate));
+
+		var result = service.searchGroupUsers(actorId, documentId, groupId, "Member");
+
+		assertEquals(1, result.size());
+		assertEquals(matchingCandidate.getId(), result.get(0).id());
+		org.mockito.Mockito.verify(users).searchActiveUsers(
+				"Member",
+				actorId,
+				org.springframework.data.domain.PageRequest.of(0, 10));
+	}
+
+	@Test
+	void getGroupMembersReturnsMemberProfileDetails() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(actorId);
+		GroupMembership membership = new GroupMembership();
+		membership.setId(UUID.randomUUID());
+		membership.setGroupId(groupId);
+		membership.setUserId(memberId);
+		membership.setAddedById(actorId);
+		membership.setAddedAt(java.time.Instant.now());
+		User user = new User();
+		user.setId(memberId);
+		user.setEmail("member@example.com");
+		user.setDisplayName("Member");
+		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId)).thenReturn(java.util.List.of(membership));
+		when(users.findAllById(java.util.List.of(memberId))).thenReturn(java.util.List.of(user));
+
+		var result = service.getGroupMembers(actorId, documentId, groupId);
+
+		assertEquals(1, result.size());
+		assertEquals(memberId, result.get(0).userId());
+		assertEquals("member@example.com", result.get(0).email());
+	}
+
+	@Test
+	void removeGroupMemberDeletesOnlyMembershipForTheRequestedGroup() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(actorId);
+		GroupMembership membership = new GroupMembership();
+		membership.setId(UUID.randomUUID());
+		membership.setGroupId(groupId);
+		membership.setUserId(memberId);
+		when(documents.existsByIdAndOwnerId(documentId, actorId)).thenReturn(true);
+		when(groups.findByIdAndCreatedByIdAndDocumentId(groupId, actorId, documentId)).thenReturn(Optional.of(group));
+		when(memberships.findByGroupIdAndUserId(groupId, memberId)).thenReturn(Optional.of(membership));
+
+		service.removeGroupMember(actorId, documentId, groupId, memberId);
+
+		verify(memberships).delete(membership);
+	}
+}

@@ -1,18 +1,198 @@
+import type { Group, GroupMember, GroupUser } from '../entities/access'
+import authService from './authservice'
+
+export type CreateGroupInput = {
+  name: string
+  description?: string
+}
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
+
+function isGroup(value: unknown): value is Group {
+  return typeof value === 'object'
+    && value !== null
+    && 'id' in value
+    && typeof value.id === 'string'
+    && 'documentId' in value
+    && typeof value.documentId === 'string'
+    && 'name' in value
+    && typeof value.name === 'string'
+    && 'description' in value
+    && typeof value.description === 'string'
+    && 'createdById' in value
+    && typeof value.createdById === 'string'
+    && 'createdAt' in value
+    && typeof value.createdAt === 'string'
+}
+
+function isGroupUser(value: unknown): value is GroupUser {
+  return typeof value === 'object'
+    && value !== null
+    && 'id' in value
+    && typeof value.id === 'string'
+    && 'email' in value
+    && typeof value.email === 'string'
+    && 'displayName' in value
+    && typeof value.displayName === 'string'
+}
+
+function isGroupMember(value: unknown): value is GroupMember {
+  return typeof value === 'object'
+    && value !== null
+    && 'userId' in value
+    && typeof value.userId === 'string'
+    && 'email' in value
+    && typeof value.email === 'string'
+    && 'displayName' in value
+    && typeof value.displayName === 'string'
+    && 'addedById' in value
+    && typeof value.addedById === 'string'
+    && 'addedAt' in value
+    && typeof value.addedAt === 'string'
+}
+
+function getRequestError(status: number, action: string) {
+  if (status === 400) {
+    return 'Please provide a valid group name and description.'
+  }
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+  if (status === 404) {
+    return 'The group or user could not be found.'
+  }
+  if (status === 409) {
+    return 'That user is already a member of this group.'
+  }
+  return `Unable to ${action}. Please try again.`
+}
+
+async function requestAccess(path: string, action: string, init?: RequestInit): Promise<Response> {
+  const token = authService.getAccessToken()
+  if (!token) {
+    authService.notifySessionExpired()
+    throw new Error('Your session has expired. Please log in again.')
+  }
+
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${apiBaseUrl}/api/access${path}`, { ...init, headers })
+  if (!response.ok) {
+    if (response.status === 401) {
+      authService.notifySessionExpired()
+    }
+    throw new Error(getRequestError(response.status, action))
+  }
+  return response
+}
+
+async function parseGroupResponse(response: Response): Promise<Group> {
+  const result: unknown = await response.json()
+  if (!isGroup(result)) {
+    throw new Error('The server returned an invalid group response.')
+  }
+  return result
+}
+
 const accessService = {
   /** FR-6.7 (Must): Authorize an action by user role. */
   authorizeAction: (): void => undefined,
   /** FR-6.7 (Must): Require a permission for an action. */
   requirePermission: (): void => undefined,
+  /** FR-8.1 (Must): List the current user's groups. */
+  async getGroups(documentId: string): Promise<Group[]> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups`,
+      'load groups',
+    )
+    const result: unknown = await response.json()
+    if (!Array.isArray(result) || !result.every(isGroup)) {
+      throw new Error('The server returned an invalid groups response.')
+    }
+    return result
+  },
   /** FR-8.1 (Must): Create a user group. */
-  createGroup: (): void => undefined,
+  async createGroup(documentId: string, input: CreateGroupInput): Promise<Group> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups`,
+      'create group',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    )
+    return parseGroupResponse(response)
+  },
   /** FR-8.1 (Must): Rename a user group. */
-  renameGroup: (): void => undefined,
+  async renameGroup(documentId: string, groupId: string, name: string): Promise<Group> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}`,
+      'rename group',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      },
+    )
+    return parseGroupResponse(response)
+  },
   /** FR-8.1 (Must): Delete a user group. */
-  deleteGroup: (): void => undefined,
+  async deleteGroup(documentId: string, groupId: string): Promise<void> {
+    await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}`,
+      'delete group',
+      { method: 'DELETE' },
+    )
+  },
+  async searchGroupUsers(documentId: string, groupId: string, query: string): Promise<GroupUser[]> {
+    const search = new URLSearchParams({ query })
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}/users/search?${search}`,
+      'search users',
+    )
+    const result: unknown = await response.json()
+    if (!Array.isArray(result) || !result.every(isGroupUser)) {
+      throw new Error('The server returned an invalid user search response.')
+    }
+    return result
+  },
+  async getGroupMembers(documentId: string, groupId: string): Promise<GroupMember[]> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}/members`,
+      'load group members',
+    )
+    const result: unknown = await response.json()
+    if (!Array.isArray(result) || !result.every(isGroupMember)) {
+      throw new Error('The server returned an invalid group members response.')
+    }
+    return result
+  },
   /** FR-8.2 (Must): Add a group member by Google account email. */
-  addGroupMemberByEmail: (): void => undefined,
+  async addGroupMemberByEmail(documentId: string, groupId: string, email: string): Promise<GroupMember> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}/members`,
+      'add group member',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      },
+    )
+    const result: unknown = await response.json()
+    if (!isGroupMember(result)) {
+      throw new Error('The server returned an invalid group member response.')
+    }
+    return result
+  },
   /** FR-8.2 (Must): Remove a group member. */
-  removeGroupMember: (): void => undefined,
+  async removeGroupMember(documentId: string, groupId: string, memberId: string): Promise<void> {
+    await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(memberId)}`,
+      'remove group member',
+      { method: 'DELETE' },
+    )
+  },
   /** FR-8.3 (Must): Ensure the user has access to a document. */
   assertDocumentAccess: (): void => undefined,
   /** FR-8.4 (Must): Grant a role on a document. */

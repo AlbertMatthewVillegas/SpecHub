@@ -12,7 +12,7 @@ The entity classes also use Lombok getters/setters and parameterless constructor
 |---|---|---|
 | `User` | `users` | `id: UUID`; `googleSubjectId: String`; `email: String`; `passwordHash: String`; `displayName: String`; `avatarUrl: String`; `isActive: boolean`; `createdAt: Instant`; `lastLoginAt: Instant` |
 | `PasswordResetToken` | `password_reset_tokens` | `id: UUID`; `tokenHash: String`; `user: User`; `createdAt: Instant`; `expiresAt: Instant` |
-| `Group` | `user_groups` | `id: UUID`; `name: String`; `description: String`; `createdById: UUID`; `createdAt: Instant` |
+| `Group` | `user_groups` | `id: UUID`; `documentId: UUID`; `name: String`; `description: String`; `createdById: UUID`; `createdAt: Instant` |
 | `GroupMembership` | `group_memberships` | `id: UUID`; `groupId: UUID`; `userId: UUID`; `addedById: UUID`; `addedAt: Instant` |
 | `DocumentRoleAssignment` | `document_role_assignments` | `id: UUID`; `documentId: UUID`; `role: Role`; `userId: UUID`; `groupId: UUID`; `grantedById: UUID`; `grantedAt: Instant` |
 | `AccessRequest` | `access_requests` | `id: UUID`; `documentId: UUID`; `requesterId: UUID`; `requestedRole: Role`; `status: AccessRequestStatus`; `decidedById: UUID`; `decidedAt: Instant`; `createdAt: Instant` |

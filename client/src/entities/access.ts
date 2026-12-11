@@ -15,10 +15,25 @@ export interface User {
 
 export interface Group {
   id: UUID;
+  documentId: UUID;
   name: string;
   description?: string;
   createdById: UUID; // User
   createdAt: ISODateString;
+}
+
+export interface GroupUser {
+  id: UUID;
+  email: string;
+  displayName: string;
+}
+
+export interface GroupMember {
+  userId: UUID;
+  email: string;
+  displayName: string;
+  addedById: UUID;
+  addedAt: ISODateString;
 }
 
 /** User ↔ Group (many-to-many). [inferred join] */

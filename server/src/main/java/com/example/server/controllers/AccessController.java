@@ -1,11 +1,26 @@
 package com.example.server.controllers;
 
+import java.util.List;
+import java.util.UUID;
+
+import com.example.server.access.dto.CreateGroupRequest;
+import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.GroupMemberResponse;
+import com.example.server.access.dto.GroupResponse;
+import com.example.server.access.dto.GroupUserResponse;
+import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.services.AccessService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,29 +42,75 @@ public class AccessController {
 		accessService.requirePermission();
 	}
 
-	@PostMapping("/groups")
-	public void createGroup() {
-		accessService.createGroup();
+	@GetMapping("/documents/{documentId}/groups")
+	public List<GroupResponse> getGroups(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId) {
+		return accessService.getGroups(userId, documentId);
 	}
 
-	@PutMapping("/groups/rename")
-	public void renameGroup() {
-		accessService.renameGroup();
+	@PostMapping("/documents/{documentId}/groups")
+	@ResponseStatus(HttpStatus.CREATED)
+	public GroupResponse createGroup(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@RequestBody CreateGroupRequest request) {
+		return accessService.createGroup(userId, documentId, request);
 	}
 
-	@DeleteMapping("/groups")
-	public void deleteGroup() {
-		accessService.deleteGroup();
+	@PutMapping("/documents/{documentId}/groups/{groupId}")
+	public GroupResponse renameGroup(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId,
+			@RequestBody RenameGroupRequest request) {
+		return accessService.renameGroup(userId, documentId, groupId, request);
 	}
 
-	@PostMapping("/groups/members")
-	public void addGroupMemberByEmail() {
-		accessService.addGroupMemberByEmail();
+	@DeleteMapping("/documents/{documentId}/groups/{groupId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void deleteGroup(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId) {
+		accessService.deleteGroup(userId, documentId, groupId);
 	}
 
-	@DeleteMapping("/groups/members")
-	public void removeGroupMember() {
-		accessService.removeGroupMember();
+	@GetMapping("/documents/{documentId}/groups/{groupId}/users/search")
+	public List<GroupUserResponse> searchGroupUsers(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId,
+			@RequestParam String query) {
+		return accessService.searchGroupUsers(userId, documentId, groupId, query);
+	}
+
+	@GetMapping("/documents/{documentId}/groups/{groupId}/members")
+	public List<GroupMemberResponse> getGroupMembers(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId) {
+		return accessService.getGroupMembers(userId, documentId, groupId);
+	}
+
+	@PostMapping("/documents/{documentId}/groups/{groupId}/members")
+	@ResponseStatus(HttpStatus.CREATED)
+	public GroupMemberResponse addGroupMemberByEmail(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId,
+			@RequestBody AddGroupMemberRequest request) {
+		return accessService.addGroupMemberByEmail(userId, documentId, groupId, request);
+	}
+
+	@DeleteMapping("/documents/{documentId}/groups/{groupId}/members/{memberId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void removeGroupMember(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId,
+			@PathVariable UUID memberId) {
+		accessService.removeGroupMember(userId, documentId, groupId, memberId);
 	}
 
 	@GetMapping("/documents/assert-access")
