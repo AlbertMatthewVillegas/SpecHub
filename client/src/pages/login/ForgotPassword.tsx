@@ -4,6 +4,43 @@ import useForgotPassword from './useForgotPassword'
 function ForgotPassword() {
   const { email, setEmail, error, isSubmitting, isSubmitted, handleSubmit } = useForgotPassword()
 
+  function renderError() {
+    if (!error) {
+      return null
+    }
+
+    return <p className="text-xs text-red-700" role="alert">{error}</p>
+  }
+
+  function renderSubmitLabel() {
+    if (isSubmitting) {
+      return 'Sending...'
+    }
+
+    return 'Send reset link'
+  }
+
+  function renderRecoveryContent() {
+    if (isSubmitted) {
+      return (
+        <p className="rounded-md bg-[#f3f7ef] p-4 text-sm leading-6 text-[#34594c]" role="status">
+          If an active account uses that email and email delivery is configured, a password reset link will arrive shortly. The link expires in 30 minutes.
+        </p>
+      )
+    }
+
+    return (
+      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+        <label className="text-xs font-semibold text-[#48454b]" htmlFor="reset-request-email">Email address</label>
+        <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="reset-request-email" name="email" onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required type="email" value={email} />
+        {renderError()}
+        <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
+          {renderSubmitLabel()}
+        </button>
+      </form>
+    )
+  }
+
   return (
     <main className="grid min-h-screen bg-white md:grid-cols-[0.9fr_1.1fr]">
       <section className="flex min-h-[250px] flex-col justify-between bg-[#263f38] px-7 py-6 text-white sm:px-10 md:min-h-screen md:px-16 md:py-10">
@@ -30,20 +67,7 @@ function ForgotPassword() {
           <p className="mt-2 mb-7 text-sm leading-6 text-[#8b878e]">
             Enter your account email and we’ll send a link to reset your password.
           </p>
-          {isSubmitted ? (
-            <p className="rounded-md bg-[#f3f7ef] p-4 text-sm leading-6 text-[#34594c]" role="status">
-              If an active account uses that email and email delivery is configured, a password reset link will arrive shortly. The link expires in 30 minutes.
-            </p>
-          ) : (
-            <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-              <label className="text-xs font-semibold text-[#48454b]" htmlFor="reset-request-email">Email address</label>
-              <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="reset-request-email" name="email" onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required type="email" value={email} />
-              {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
-              <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-                {isSubmitting ? 'Sending...' : 'Send reset link'}
-              </button>
-            </form>
-          )}
+          {renderRecoveryContent()}
           <p className="mt-6 text-center text-xs text-[#8b878e]">
             <Link className="font-semibold text-[#34594c]" to="/login">Back to log in</Link>
           </p>

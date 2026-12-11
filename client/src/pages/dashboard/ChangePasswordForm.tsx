@@ -14,6 +14,30 @@ function ChangePasswordForm() {
     handleSubmit,
   } = useChangePassword()
 
+  function renderError() {
+    if (!error) {
+      return null
+    }
+
+    return <p className="text-xs text-red-700 sm:col-span-2" role="alert">{error}</p>
+  }
+
+  function renderSuccess() {
+    if (!success) {
+      return null
+    }
+
+    return <p className="text-xs text-[#34594c] sm:col-span-2" role="status">{success}</p>
+  }
+
+  function renderSubmitLabel() {
+    if (isSubmitting) {
+      return 'Updating password...'
+    }
+
+    return 'Update password'
+  }
+
   return (
     <section aria-labelledby="change-password-heading" className="mt-8 border-t border-[#efedf0] pt-6">
       <h3 className="font-display text-lg font-semibold" id="change-password-heading">Change password</h3>
@@ -33,10 +57,10 @@ function ChangePasswordForm() {
           <label className="text-xs font-semibold text-[#48454b]" htmlFor="confirm-new-password">Confirm new password</label>
           <input className="mt-2 h-12 w-full rounded-md border border-[#e8e6e8] px-3 text-sm outline-none focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="confirm-new-password" minLength={8} onChange={(event) => setConfirmation(event.target.value)} required type="password" value={confirmation} />
         </div>
-        {error && <p className="text-xs text-red-700 sm:col-span-2" role="alert">{error}</p>}
-        {success && <p className="text-xs text-[#34594c] sm:col-span-2" role="status">{success}</p>}
+        {renderError()}
+        {renderSuccess()}
         <button className="flex h-11 items-center justify-center rounded-lg bg-[#26443c] px-5 text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2 sm:justify-self-start" disabled={isSubmitting} type="submit">
-          {isSubmitting ? 'Updating password...' : 'Update password'}
+          {renderSubmitLabel()}
         </button>
       </form>
     </section>

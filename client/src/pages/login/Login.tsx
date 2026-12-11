@@ -5,6 +5,22 @@ import useLogin from './useLogin'
 function Login() {
   const { fields, handleChange, handleSubmit, error, isSubmitting } = useLogin()
 
+  function renderError() {
+    if (!error) {
+      return null
+    }
+
+    return <p className="text-xs text-red-700" role="alert">{error}</p>
+  }
+
+  function renderSubmitContent() {
+    if (isSubmitting) {
+      return 'Logging in...'
+    }
+
+    return <>Log in <span aria-hidden="true">↗</span></>
+  }
+
   return (
     <main className="grid min-h-screen bg-white md:grid-cols-[0.9fr_1.1fr]">
       <section className="flex min-h-[250px] flex-col justify-between bg-[#263f38] px-7 py-6 text-white sm:px-10 md:min-h-screen md:px-16 md:py-10">
@@ -37,9 +53,9 @@ function Login() {
               <Link className="text-[11px] font-semibold text-[#547462]" to="/forgot-password">Forgot password?</Link>
             </div>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="current-password" id="login-password" name="password" onChange={handleChange('password')} placeholder="Enter your password" required type="password" value={fields.password} />
-            {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+            {renderError()}
             <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Logging in...' : 'Log in'} {!isSubmitting && <span aria-hidden="true">↗</span>}
+              {renderSubmitContent()}
             </button>
           </form>
           <div className="my-6 flex items-center gap-3 text-[10px] text-[#aaa6ad] before:h-px before:flex-1 before:bg-[#eeecee] after:h-px after:flex-1 after:bg-[#eeecee]">or continue with</div>
