@@ -83,6 +83,18 @@ All enumerations are declared in `EntityEnums`.
 | `ImportExportDirection` | `IMPORT`, `EXPORT` |
 | `ComplianceReportFormat` | `PDF`, `CSV` |
 
+Default document role permissions are seeded into `role_permissions` at startup.
+Existing mappings are preserved, and missing defaults are added:
+
+| Role | Default permissions |
+|---|---|
+| `AUTHOR`, `EDITOR` | `VIEW`, `EDIT`, `COMMIT`, `COMMENT` |
+| `REVIEWER` | `VIEW`, `COMMENT`, `APPROVE` |
+| `COMPLIANCE_OFFICER` | `VIEW`, `COMMENT`, `DEFINE_RULES`, `CONFIGURE_GATES`, `EXPORT_REPORTS` |
+| `QUALITY_MANAGER` | `VIEW`, `COMMENT`, `APPROVE`, `MERGE`, `SET_APPROVED_VERSION`, `EXPORT_REPORTS` |
+| `ADMINISTRATOR` | All permissions |
+| `AUDITOR` | `VIEW`, `EXPORT_REPORTS` |
+
 ## Supporting key class
 
 - `RolePermissionId` implements `Serializable` and is the composite primary key for `RolePermission`. Its fields are `role: Role` and `permission: Permission`.
