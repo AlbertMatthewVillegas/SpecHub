@@ -3,15 +3,24 @@ import GroupErrorMessage from './GroupErrorMessage'
 import GroupMemberList from './GroupMemberList'
 import GroupMemberSearchForm from './GroupMemberSearchForm'
 import GroupSearchResults from './GroupSearchResults'
+import type { DocumentAccessUser } from '../../../entities/access'
 
 type GroupMemberManagementProps = {
   documentId: string
   groupId: string
   canManage: boolean
+  documentUsers: DocumentAccessUser[]
+  onDocumentUserUpdated: (user: DocumentAccessUser) => void
 }
 
-function GroupMemberManagement({ documentId, groupId, canManage }: GroupMemberManagementProps) {
-  const state = useGroupMemberManagement(documentId, groupId)
+function GroupMemberManagement({
+  documentId,
+  groupId,
+  canManage,
+  documentUsers,
+  onDocumentUserUpdated,
+}: GroupMemberManagementProps) {
+  const state = useGroupMemberManagement(documentId, groupId, documentUsers, onDocumentUserUpdated)
 
   return (
     <section
@@ -41,13 +50,21 @@ function GroupMemberManagement({ documentId, groupId, canManage }: GroupMemberMa
       <h4 className="text-sm font-semibold">Group members</h4>
       <GroupMemberList
         canRemove={canManage}
+        canManageRoles={canManage}
         isLoading={state.isLoadingMembers}
         loadError={state.membersError}
-        accessError={state.documentUsersError}
         members={state.members}
-        documentUsers={state.documentUsers}
+        documentUsers={documentUsers}
+        isUpdatingRole={state.isUpdatingRole}
+        onCancelRoleChange={state.cancelRoleChange}
         onRemove={state.removeMember}
+        onRoleDraftChange={state.setRoleDraft}
+        onSaveRoleChange={state.saveRoleChange}
+        onStartRoleChange={state.startRoleChange}
         pendingUserId={state.pendingUserId}
+        roleChangeUserId={state.roleChangeUserId}
+        roleDraft={state.roleDraft}
+        roleError={state.roleError}
       />
     </section>
   )

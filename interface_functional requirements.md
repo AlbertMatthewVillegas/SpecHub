@@ -168,6 +168,7 @@ An `AI check` implementation is not present. Therefore AI-assisted advisory chec
 | Implemented | `removeGroupMember()` | FR-8.2 | Administrator-only removal; document members can view group membership. |
 | Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty server and client placeholder. |
 | Not implemented | `grantDocumentRole()` | FR-8.4 | Empty server and client placeholder. |
+| Implemented | `setDocumentUserRole()` | FR-8.4 | Administrator-only direct role updates for document members; effective permissions are recalculated from the selected role. |
 | Not implemented | `revokeDocumentRole()` | FR-8.4 | Empty placeholder. |
 | Not implemented | `canPerformAction()` | FR-8.5 | Empty server and client placeholder. |
 | Not implemented | `setBranchApproverGroups()` | FR-8.6 | Empty server and client placeholder. |

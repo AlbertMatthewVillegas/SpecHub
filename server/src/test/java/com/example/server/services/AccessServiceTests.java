@@ -18,6 +18,7 @@ import com.example.server.access.dto.AddGroupMemberRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -121,6 +122,91 @@ class AccessServiceTests {
 		assertEquals(java.util.List.of(Role.AUTHOR), result.get(1).roles());
 		assertEquals(java.util.List.of(Permission.EDIT), result.get(1).permissions());
 		assertFalse(result.get(1).isOwner());
+	}
+
+	@Test
+	void administratorCanChangeMemberRoleAndEffectivePermissions() {
+		UUID ownerId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		User owner = new User();
+		owner.setId(ownerId);
+		owner.setEmail("owner@example.com");
+		User member = new User();
+		member.setId(memberId);
+		member.setEmail("member@example.com");
+		GroupMembership membership = new GroupMembership();
+		membership.setGroupId(groupId);
+		membership.setUserId(memberId);
+		RolePermission administratorView = new RolePermission();
+		administratorView.setRole(Role.ADMINISTRATOR);
+		administratorView.setPermission(Permission.VIEW);
+		RolePermission editorEdit = new RolePermission();
+		editorEdit.setRole(Role.EDITOR);
+		editorEdit.setPermission(Permission.EDIT);
+		java.util.List<DocumentRoleAssignment> savedAssignments = new java.util.ArrayList<>();
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of(group));
+		when(memberships.existsByGroupIdAndUserId(groupId, memberId)).thenReturn(true);
+		when(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId)).thenReturn(java.util.List.of(membership));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenAnswer(invocation -> java.util.List.copyOf(savedAssignments));
+		when(users.findById(memberId)).thenReturn(Optional.of(member));
+		when(users.findAllById(any())).thenReturn(java.util.List.of(owner, member));
+		when(rolePermissions.findAllByRoleIn(java.util.List.of(Role.ADMINISTRATOR, Role.EDITOR)))
+				.thenReturn(java.util.List.of(administratorView, editorEdit));
+		org.mockito.Mockito.doAnswer(invocation -> {
+			savedAssignments.add(invocation.getArgument(0));
+			return invocation.getArgument(0);
+		}).when(roleAssignments).save(any(DocumentRoleAssignment.class));
+
+		DocumentAccessUserResponse updated = service.setDocumentUserRole(
+				ownerId,
+				documentId,
+				memberId,
+				new SetDocumentUserRoleRequest(Role.EDITOR));
+
+		assertEquals(java.util.List.of(Role.EDITOR), updated.roles());
+		assertEquals(java.util.List.of(Role.EDITOR), updated.assignedRoles());
+		assertEquals(java.util.List.of(Permission.EDIT), updated.permissions());
+		verify(roleAssignments).deleteAllByDocumentIdAndUserId(documentId, memberId);
+	}
+
+	@Test
+	void nonAdministratorCannotChangeMemberRole() {
+		UUID memberId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment memberRole = new DocumentRoleAssignment();
+		memberRole.setDocumentId(documentId);
+		memberRole.setUserId(memberId);
+		memberRole.setRole(Role.AUTHOR);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(memberRole));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of());
+
+		ResponseStatusException exception = assertThrows(
+				ResponseStatusException.class,
+				() -> service.setDocumentUserRole(
+						memberId,
+						documentId,
+						UUID.randomUUID(),
+						new SetDocumentUserRoleRequest(Role.EDITOR)));
+
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+		verify(roleAssignments, never()).deleteAllByDocumentIdAndUserId(any(), any());
 	}
 
 	@Test

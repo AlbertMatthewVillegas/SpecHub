@@ -1,19 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { DocumentAccessUser, GroupMember, GroupUser } from '../../entities/access'
+import type { Role } from '../../entities/common'
 import accessService from '../../services/accessService'
 
-function useGroupMemberManagement(documentId: string, groupId: string) {
+function useGroupMemberManagement(
+  documentId: string,
+  groupId: string,
+  documentUsers: DocumentAccessUser[],
+  onDocumentUserUpdated: (user: DocumentAccessUser) => void,
+) {
   const [members, setMembers] = useState<GroupMember[]>([])
-  const [documentUsers, setDocumentUsers] = useState<DocumentAccessUser[]>([])
   const [searchResults, setSearchResults] = useState<GroupUser[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [membersError, setMembersError] = useState('')
-  const [documentUsersError, setDocumentUsersError] = useState('')
   const [hasSearched, setHasSearched] = useState(false)
   const [isLoadingMembers, setIsLoadingMembers] = useState(true)
   const [isSearching, setIsSearching] = useState(false)
   const [pendingUserId, setPendingUserId] = useState<string | null>(null)
+  const [roleChangeUserId, setRoleChangeUserId] = useState<string | null>(null)
+  const [roleDraft, setRoleDraft] = useState<Role | ''>('')
+  const [roleError, setRoleError] = useState('')
+  const [isUpdatingRole, setIsUpdatingRole] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -33,20 +41,6 @@ function useGroupMemberManagement(documentId: string, groupId: string) {
           setIsLoadingMembers(false)
         }
       })
-    accessService.getDocumentUsers(documentId)
-      .then((result) => {
-        if (isMounted) {
-          setDocumentUsers(result)
-        }
-      })
-      .catch((requestError: unknown) => {
-        if (isMounted) {
-          setDocumentUsersError(
-            requestError instanceof Error ? requestError.message : 'Unable to load document user permissions.',
-          )
-        }
-      })
-
     return () => {
       isMounted = false
     }
@@ -106,22 +100,54 @@ function useGroupMemberManagement(documentId: string, groupId: string) {
     }
   }
 
+  function startRoleChange(userId: string) {
+    const user = documentUsers.find((documentUser) => documentUser.userId === userId)
+    setRoleChangeUserId(userId)
+    setRoleDraft(user?.assignedRoles[0] ?? '')
+    setRoleError('')
+  }
+
+  function cancelRoleChange() {
+    setRoleChangeUserId(null)
+    setRoleError('')
+  }
+
+  async function saveRoleChange(userId: string, role: Role | null) {
+    setRoleError('')
+    setIsUpdatingRole(true)
+    try {
+      const updatedUser = await accessService.setDocumentUserRole(documentId, userId, role)
+      onDocumentUserUpdated(updatedUser)
+      setRoleChangeUserId(null)
+    } catch (requestError: unknown) {
+      setRoleError(requestError instanceof Error ? requestError.message : 'Unable to update the member role.')
+    } finally {
+      setIsUpdatingRole(false)
+    }
+  }
+
   return {
     members,
-    documentUsers,
     searchResults,
     query,
     setQuery,
     error,
     membersError,
-    documentUsersError,
     hasSearched,
     isLoadingMembers,
     isSearching,
     pendingUserId,
+    roleChangeUserId,
+    roleDraft,
+    setRoleDraft,
+    roleError,
+    isUpdatingRole,
     searchUsers,
     addMember,
     removeMember,
+    startRoleChange,
+    cancelRoleChange,
+    saveRoleChange,
   }
 }
 

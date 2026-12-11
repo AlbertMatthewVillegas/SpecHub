@@ -88,6 +88,9 @@ function isDocumentAccessUser(value: unknown): value is DocumentAccessUser {
     && 'roles' in value
     && Array.isArray(value.roles)
     && value.roles.every((role) => typeof role === 'string' && roles.includes(role as Role))
+    && 'assignedRoles' in value
+    && Array.isArray(value.assignedRoles)
+    && value.assignedRoles.every((role) => typeof role === 'string' && roles.includes(role as Role))
     && 'permissions' in value
     && Array.isArray(value.permissions)
     && value.permissions.every((permission) => (
@@ -165,6 +168,26 @@ const accessService = {
     const result: unknown = await response.json()
     if (!Array.isArray(result) || !result.every(isDocumentAccessUser)) {
       throw new Error('The server returned an invalid document users response.')
+    }
+    return result
+  },
+  async setDocumentUserRole(
+    documentId: string,
+    userId: string,
+    role: Role | null,
+  ): Promise<DocumentAccessUser> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/users/${encodeURIComponent(userId)}/role`,
+      'update document member role',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role }),
+      },
+    )
+    const result: unknown = await response.json()
+    if (!isDocumentAccessUser(result)) {
+      throw new Error('The server returned an invalid document member access response.')
     }
     return result
   },
@@ -271,7 +294,18 @@ const accessService = {
   /** FR-8.10 (Could): Approve or reject an access request. */
   decideAccessRequest: (): void => undefined,
   /** FR-8.11 (Must): Get a user's effective permissions on a document. */
-  getEffectivePermissions: (): void => undefined,
+  async getEffectivePermissions(documentId: string, userId: string): Promise<DocumentAccessUser> {
+    const search = new URLSearchParams({ documentId, targetUserId: userId })
+    const response = await requestAccess(
+      `/permissions/effective?${search}`,
+      'load effective permissions',
+    )
+    const result: unknown = await response.json()
+    if (!isDocumentAccessUser(result)) {
+      throw new Error('The server returned an invalid effective permissions response.')
+    }
+    return result
+  },
 }
 
 export default accessService

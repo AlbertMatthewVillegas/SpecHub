@@ -1,4 +1,5 @@
 import useGroupManagement from './useGroupManagement'
+import type { DocumentAccessUser } from '../../entities/access'
 import GroupCreationForm from './components/GroupCreationForm'
 import GroupErrorMessage from './components/GroupErrorMessage'
 import GroupListContent from './components/GroupListContent'
@@ -6,9 +7,11 @@ import GroupListContent from './components/GroupListContent'
 type GroupManagementProps = {
   documentId: string
   canManage: boolean
+  documentUsers: DocumentAccessUser[]
+  onDocumentUserUpdated: (user: DocumentAccessUser) => void
 }
 
-function GroupManagement({ documentId, canManage }: GroupManagementProps) {
+function GroupManagement({ documentId, canManage, documentUsers, onDocumentUserUpdated }: GroupManagementProps) {
   const state = useGroupManagement(documentId)
 
   return (
@@ -31,7 +34,13 @@ function GroupManagement({ documentId, canManage }: GroupManagementProps) {
         />
       )}
       <GroupErrorMessage message={state.error} />
-      <GroupListContent canManage={canManage} documentId={documentId} state={state} />
+      <GroupListContent
+        canManage={canManage}
+        documentId={documentId}
+        documentUsers={documentUsers}
+        onDocumentUserUpdated={onDocumentUserUpdated}
+        state={state}
+      />
     </section>
   )
 }

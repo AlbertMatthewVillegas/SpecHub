@@ -21,6 +21,7 @@ import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -131,7 +132,10 @@ public class AccessService {
 				.map(Group::getId)
 				.collect(Collectors.toSet());
 		Map<UUID, Set<Role>> rolesByUser = new LinkedHashMap<>();
+		Map<UUID, Set<Role>> assignedRolesByUser = new LinkedHashMap<>();
 		rolesByUser.computeIfAbsent(document.getOwnerId(), ignored -> EnumSet.noneOf(Role.class))
+				.add(Role.ADMINISTRATOR);
+		assignedRolesByUser.computeIfAbsent(document.getOwnerId(), ignored -> EnumSet.noneOf(Role.class))
 				.add(Role.ADMINISTRATOR);
 		for (Group group : documentGroups) {
 			for (GroupMembership membership : memberships.findAllByGroupIdOrderByAddedAtAsc(group.getId())) {
@@ -141,6 +145,8 @@ public class AccessService {
 		for (DocumentRoleAssignment assignment : roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)) {
 			if (assignment.getUserId() != null) {
 				rolesByUser.computeIfAbsent(assignment.getUserId(), ignored -> EnumSet.noneOf(Role.class))
+						.add(assignment.getRole());
+				assignedRolesByUser.computeIfAbsent(assignment.getUserId(), ignored -> EnumSet.noneOf(Role.class))
 						.add(assignment.getRole());
 			}
 			if (assignment.getGroupId() != null && documentGroupIds.contains(assignment.getGroupId())) {
@@ -181,10 +187,62 @@ public class AccessService {
 					user.getEmail(),
 					user.getDisplayName() == null ? user.getEmail() : user.getDisplayName(),
 					Arrays.stream(Role.values()).filter(entry.getValue()::contains).toList(),
+					Arrays.stream(Role.values())
+							.filter(assignedRolesByUser.getOrDefault(entry.getKey(), Set.of())::contains)
+							.toList(),
 					List.of(Permission.values()).stream().filter(userPermissions::contains).toList(),
 					user.getId().equals(document.getOwnerId())));
 		}
 		return result;
+	}
+
+	@Transactional
+	public DocumentAccessUserResponse setDocumentUserRole(
+			UUID actorId,
+			UUID documentId,
+			UUID targetUserId,
+			SetDocumentUserRoleRequest request) {
+		requireDocumentAdministrator(actorId, documentId);
+		if (targetUserId == null || request == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A user and role selection are required");
+		}
+		if (documents.existsByIdAndOwnerId(documentId, targetUserId)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The document owner's role cannot be changed");
+		}
+		User targetUser = users.findById(targetUserId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document member not found"));
+
+		List<Group> documentGroups = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId);
+		boolean isGroupMember = documentGroups.stream()
+				.anyMatch(group -> memberships.existsByGroupIdAndUserId(group.getId(), targetUserId));
+		List<DocumentRoleAssignment> assignments = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId);
+		boolean hasDirectAssignment = assignments.stream()
+				.anyMatch(assignment -> targetUserId.equals(assignment.getUserId()));
+		if (!isGroupMember && !hasDirectAssignment) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document member not found");
+		}
+		if (request.role() == null && !isGroupMember) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"A direct role cannot be removed while it is the user's only document access");
+		}
+
+		roleAssignments.deleteAllByDocumentIdAndUserId(documentId, targetUserId);
+		if (request.role() != null) {
+			DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+			assignment.setId(UUID.randomUUID());
+			assignment.setDocumentId(documentId);
+			assignment.setRole(request.role());
+			assignment.setUserId(targetUser.getId());
+			assignment.setGrantedById(actorId);
+			assignment.setGrantedAt(Instant.now());
+			roleAssignments.save(assignment);
+		}
+
+		return getDocumentUsers(actorId, documentId).stream()
+				.filter(user -> user.userId().equals(targetUserId))
+				.findFirst()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+						"Updated document member could not be loaded"));
 	}
 
 	/** FR-8.1 (Must): Rename a user group. */
@@ -451,6 +509,19 @@ public class AccessService {
 	}
 
 	/** FR-8.11 (Must): Get a user's effective permissions on a document. */
-	public void getEffectivePermissions() {
+	@Transactional(readOnly = true)
+	public DocumentAccessUserResponse getEffectivePermissions(
+			UUID actorId,
+			UUID documentId,
+			UUID targetUserId) {
+		requireDocumentAdministrator(actorId, documentId);
+		if (targetUserId == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User ID is required");
+		}
+
+		return getDocumentUsers(actorId, documentId).stream()
+				.filter(user -> user.userId().equals(targetUserId))
+				.findFirst()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document user not found"));
 	}
 }

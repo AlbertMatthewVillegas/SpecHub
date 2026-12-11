@@ -61,6 +61,7 @@ export interface DocumentAccessUser {
   email: string;
   displayName: string;
   roles: Role[];
+  assignedRoles: Role[];
   permissions: Permission[];
   isOwner: boolean;
 }

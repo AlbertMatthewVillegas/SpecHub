@@ -10,6 +10,7 @@ import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.services.AccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,6 +56,15 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId) {
 		return accessService.getDocumentUsers(userId, documentId);
+	}
+
+	@PutMapping("/documents/{documentId}/users/{targetUserId}/role")
+	public DocumentAccessUserResponse setDocumentUserRole(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID targetUserId,
+			@RequestBody SetDocumentUserRoleRequest request) {
+		return accessService.setDocumentUserRole(userId, documentId, targetUserId, request);
 	}
 
 	@PostMapping("/documents/{documentId}/groups")
@@ -172,7 +182,10 @@ public class AccessController {
 	}
 
 	@GetMapping("/permissions/effective")
-	public void getEffectivePermissions() {
-		accessService.getEffectivePermissions();
+	public DocumentAccessUserResponse getEffectivePermissions(
+			@AuthenticationPrincipal UUID userId,
+			@RequestParam UUID documentId,
+			@RequestParam UUID targetUserId) {
+		return accessService.getEffectivePermissions(userId, documentId, targetUserId);
 	}
 }

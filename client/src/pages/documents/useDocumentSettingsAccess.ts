@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import type { DocumentAccessUser } from '../../entities/access'
 import accessService from '../../services/accessService'
 
 type DocumentSettingsAccess = {
   documentId: string
   userId: string
-  canManage: boolean
+  users: DocumentAccessUser[]
   error: string
 }
 
@@ -27,7 +28,7 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
           setAccess({
             documentId,
             userId,
-            canManage: userAccess.isOwner || userAccess.roles.includes('ADMINISTRATOR'),
+            users,
             error: '',
           })
         }
@@ -37,7 +38,7 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
           setAccess({
             documentId,
             userId,
-            canManage: false,
+            users: [],
             error: requestError instanceof Error ? requestError.message : 'Unable to load document access.',
           })
         }
@@ -49,10 +50,27 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
   }, [documentId, userId])
 
   const isCurrentAccess = access?.documentId === documentId && access.userId === userId
+  const documentUsers = isCurrentAccess ? access.users : []
+  const currentUserAccess = documentUsers.find((user) => user.userId === userId)
+  function updateDocumentUser(updatedUser: DocumentAccessUser) {
+    setAccess((current) => (
+      current?.documentId === documentId && current.userId === userId
+        ? {
+          ...current,
+          users: current.users.map((user) => (
+            user.userId === updatedUser.userId ? updatedUser : user
+          )),
+        }
+        : current
+    ))
+  }
+
   return {
-    canManage: isCurrentAccess ? access.canManage : false,
+    canManage: currentUserAccess?.isOwner || currentUserAccess?.roles.includes('ADMINISTRATOR') || false,
+    documentUsers,
     error: isCurrentAccess ? access.error : '',
     isLoading: !isCurrentAccess,
+    updateDocumentUser,
   }
 }
 

@@ -11,6 +11,7 @@ public record DocumentAccessUserResponse(
 		String email,
 		String displayName,
 		List<Role> roles,
+		List<Role> assignedRoles,
 		List<Permission> permissions,
 		boolean isOwner) {
 }

@@ -44,7 +44,13 @@ function DocumentOptions() {
                 You can view access groups. Only document administrators can make changes.
               </p>
             )}
-            <GroupManagement canManage={access.canManage} documentId={documentId} key={documentId} />
+            <GroupManagement
+              canManage={access.canManage}
+              documentId={documentId}
+              documentUsers={access.documentUsers}
+              key={documentId}
+              onDocumentUserUpdated={access.updateDocumentUser}
+            />
           </>
         )}
       </section>
