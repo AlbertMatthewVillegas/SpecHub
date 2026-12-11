@@ -1,26 +1,11 @@
 import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
+import { FormError, SubmitButtonContent } from '../components/FormConditionalContent'
 import useCreateDocument from './useCreateDocument'
 
 function CreateDocument() {
   const user = authService.getCurrentUser()
   const { title, setTitle, description, setDescription, error, isSubmitting, handleSubmit } = useCreateDocument()
-
-  function renderError() {
-    if (!error) {
-      return null
-    }
-
-    return <p className="text-sm text-red-700" role="alert">{error}</p>
-  }
-
-  function renderSubmitLabel() {
-    if (isSubmitting) {
-      return 'Creating...'
-    }
-
-    return 'Create document'
-  }
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -78,13 +63,13 @@ function CreateDocument() {
             <p className="text-xs leading-5 text-[#8d8990]">
               Your document will be saved to your Spechub account.
             </p>
-            {renderError()}
+            <FormError className="text-sm text-red-700" message={error} />
             <div className="flex flex-wrap justify-end gap-3 border-t border-[#efedf0] pt-5">
               <Link className="rounded-lg border border-[#e8e6e8] px-5 py-3 text-sm font-semibold text-[#48454b] transition hover:bg-[#f7f6f2]" to="/home">
                 Cancel
               </Link>
               <button className="rounded-lg bg-[#26443c] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-                {renderSubmitLabel()}
+                <SubmitButtonContent isSubmitting={isSubmitting} label="Create document" submittingLabel="Creating..." />
               </button>
             </div>
           </form>
