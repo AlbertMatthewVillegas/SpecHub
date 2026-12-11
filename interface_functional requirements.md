@@ -54,15 +54,25 @@ This document maps the services in SpecHub to the functional requirements in the
 |---|---|---|---|
 | Implemented | `createDocument(ownerId, request)` | FR-1.1 | Validates document metadata and transactionally creates the document, its default `main` branch, and initial empty commit. The authenticated API returns the created document. |
 | Implemented | `getDocuments(userId)` | FR-1.1 | Lists documents owned by the authenticated user and documents available through their group memberships, newest updated first. |
-| Not implemented | `updateDocumentBlocks()` | FR-1.1 | Empty server and client placeholder. |
+| Not implemented | `updateDocumentBlocks()` | FR-1.1 | Empty server placeholder. The client word editor (see **Word editor (client)**) edits content in the browser, but nothing is saved to the server. |
 | Not implemented | `renumberClauses()` | FR-1.1 | Empty server and client placeholder. |
 | Not implemented | `addComment()` | FR-1.3 | Empty server and client placeholder; `Comment` entity exists. |
 | Not implemented | `replyToComment()` | FR-1.3 | Empty server and client placeholder. |
 | Not implemented | `resolveComment()` | FR-1.3 | Empty server and client placeholder. |
 | Not implemented | `autosaveDraft()` | FR-1.4 | Empty placeholder; `DraftSnapshot` entity exists but no behavior is implemented. |
 | Not implemented | `recoverUnsavedDraft()` | FR-1.4 | Empty placeholder. |
-| Not implemented | `importDocument()` | FR-1.5 | Empty placeholder; import formats are modeled by `ImportExportRecord`. |
-| Not implemented | `exportDocument()` | FR-1.6 | Empty placeholder; export formats are modeled by `ImportExportRecord`. |
+| Partial | `importDocument()` | FR-1.5 | The word editor imports DOCX in the browser (mammoth → Lexical). The server method is still an empty placeholder: no `ImportExportRecord` is written, and Markdown import is not supported. |
+| Partial | `exportDocument()` | FR-1.6 | The word editor exports DOCX in the browser (`docx` library), keeping headings, lists, tables, links, and text formatting. The server method is still an empty placeholder: no `ImportExportRecord` is written, and PDF and Markdown export are not supported. |
+
+## Word editor (client)
+
+**Route:** `/documents/:documentId/editor`, opened from a document title on the home page.
+
+| Status | Function | SRS alignment | Evidence |
+|---|---|---|---|
+| Partial | Rich-text editing | FR-1.1 | Lexical editor with headings, numbered and bulleted lists, check lists, tables (with cell merge), links, quotes, code blocks, horizontal rules, fonts, colours, alignment, and indentation. Content is held only in the browser and is lost on reload, because `updateDocumentBlocks()` and `autosaveDraft()` are not implemented. Clauses are not numbered automatically outside numbered lists. |
+| Partial | DOCX import and export | FR-1.5, FR-1.6 | See `importDocument()` and `exportDocument()` above. |
+| Implemented | Check compliance | FR-5.5, FR-5.7 | Sends the current draft to `ComplianceService.checkDraft()` and shows the results in a side panel: gating pass/fail summary, failures first, flagged text with context, and **Show in document**, which selects and highlights the failing text. The panel warns when the document has changed since the check. |
 
 ## CollaborationService
 
@@ -82,7 +92,7 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Not implemented | `createCommit()` | FR-2.1, FR-3.1, FR-3.2 | Empty server and client placeholder. |
+| Partial | `createCommit(actorId, request)` | FR-2.1, FR-3.1, FR-3.2 | `POST /api/version-control/commits` requires the COMMIT permission and a rationale, creates a commit on the branch head that copies the parent's blocks, and runs compliance checks on the commit and on open change requests from the branch. New content cannot be submitted yet, and there is no client UI. |
 | Not implemented | `createBranch()` | FR-2.2 | Empty server and client placeholder. |
 | Not implemented | `renameBranch()` | FR-2.2 | Empty server and client placeholder. |
 | Not implemented | `deleteBranch()` | FR-2.2 | Empty server and client placeholder. |
@@ -107,7 +117,7 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Not implemented | `createChangeRequest()` | FR-4.1 | Empty server and client placeholder. |
+| Partial | `createChangeRequest(actorId, request)` | FR-4.1 | `POST /api/change-requests` validates the title and branches (same document, different branches), opens the change request, and runs compliance checks on the source branch head. There is no client UI. |
 | Not implemented | `detectConflicts()` | FR-4.2 | Empty server and client placeholder. |
 | Not implemented | `getConflictView()` | FR-4.3 | Empty server and client placeholder. |
 | Not implemented | `resolveConflict()` | FR-4.3, FR-4.4 | Empty server and client placeholder. |
@@ -124,6 +134,7 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
+| Implemented | `getRules()`, `getRule()` | FR-5.1 | Lists or loads rules for one document; a rule from another document returns 404. |
 | Implemented | `createComplianceRule()` | FR-5.1 | Document-scoped rule creation with Compliance Officer/Administrator authorization and an initial immutable version. |
 | Implemented | `updateComplianceRule()` | FR-5.1 | Document-scoped rule edits create a new immutable version. |
 | Implemented | `setRuleEnabled()` | FR-5.1 | Enable/disable changes are recorded as new rule versions. |
@@ -134,9 +145,10 @@ This document maps the services in SpecHub to the functional requirements in the
 | Implemented | `getCheckResults()` | FR-5.5 | Document users can view run history, result status, severity, location, and explanation. |
 | Implemented | `getRuleVersionHistory()` | FR-5.6 | Version history preserves rule name, description, type, configuration, severity, enabled state, actor, and timestamp. |
 | Implemented | `getRulesInForceAt()` | FR-5.6 | Returns enabled document rules as of the requested timestamp. |
-| Implemented | `rerunChecks()` | FR-5.7 | Document users can rerun a prior commit/change-request check on demand. |
+| Implemented | `rerunChecks()` | FR-5.7 | Document users can rerun a prior commit/change-request check on demand. The run must belong to the requested document. |
+| Implemented | `checkDraft()` | FR-5.5, FR-5.7 | `POST /api/compliance/documents/{documentId}/checks/draft` evaluates unsaved editor blocks (heading, paragraph, clause, table) against the document's enabled rules, using the same evaluators as commits. Results give the block index, character range, and explanation. Draft checks are not saved; the recorded runs remain those on commits and change requests. |
 
-AI-assisted advisory checks and human confirmation are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed.
+AI-assisted advisory checks and human confirmation are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed. Every compliance endpoint is nested under `/api/compliance/documents/{documentId}`, apart from `GET /api/compliance/managed-documents`.
 
 ## MergeGateService
 
@@ -166,7 +178,8 @@ AI-assisted advisory checks and human confirmation are not implemented. Complian
 | Implemented | `deleteGroup()` | FR-8.1 | Administrator-only endpoint removes memberships, role assignments, and branch-protection references. |
 | Implemented | `addGroupMemberByEmail()` | FR-8.2 | Administrator-only user search and add-to-group controls; members can view the member list. |
 | Implemented | `removeGroupMember()` | FR-8.2 | Administrator-only removal; document members can view group membership. |
-| Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty server and client placeholder. |
+| Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty placeholder. Access checks are done by `requireDocumentAccess()` below. |
+| Implemented | `requireDocumentAccess()`, `requireDocumentPermission()`, `requireComplianceManager()` | FR-8.3, FR-8.5 | Used by the document, version-control, change-request, and compliance services to reject users without a role on the document or without the required permission. |
 | Not implemented | `grantDocumentRole()` | FR-8.4 | Empty server and client placeholder. |
 | Implemented | `setDocumentUserRole()` | FR-8.4 | Administrator-only direct role updates for document members; effective permissions are recalculated from the selected role. |
 | Not implemented | `revokeDocumentRole()` | FR-8.4 | Empty placeholder. |
@@ -177,7 +190,7 @@ AI-assisted advisory checks and human confirmation are not implemented. Complian
 | Not implemented | `assertNotLastAdministrator()` | FR-8.9 | Empty placeholder. |
 | Not implemented | `requestDocumentAccess()` | FR-8.10 | Empty server and client placeholder. |
 | Not implemented | `decideAccessRequest()` | FR-8.10 | Empty server and client placeholder. |
-| Not implemented | `getEffectivePermissions()` | FR-8.11 | Empty server and client placeholder. |
+| Implemented | `getEffectivePermissions()` | FR-8.11 | Administrator-only; returns a document user's roles and effective permissions. |
 
 ## AuditService
 
@@ -201,12 +214,12 @@ No audit hash chain or export behavior is currently implemented.
 
 | Feature | Implemented | Partial | Not implemented |
 |---|---|---|---|
-| 1. Structured rich-text collaborative editor | - | - | FR-1.1 to FR-1.6 |
-| 2. Git-style version control | - | - | FR-2.1 to FR-2.7 |
+| 1. Structured rich-text collaborative editor | - | FR-1.1, FR-1.5, FR-1.6 (client-side editor and DOCX only; nothing is saved) | FR-1.2 to FR-1.4 |
+| 2. Git-style version control | - | FR-2.1 (server API only) | FR-2.2 to FR-2.7 |
 | 3. Attribution and visual diff | - | - | FR-3.1 to FR-3.6 |
-| 4. Change requests and merging | - | - | FR-4.1 to FR-4.6 |
-| 5. Automated compliance testing | - | - | FR-5.1 to FR-5.7 |
+| 4. Change requests and merging | - | FR-4.1 (server API only) | FR-4.2 to FR-4.6 |
+| 5. Automated compliance testing | FR-5.1 to FR-5.3, FR-5.5 to FR-5.7 | FR-5.4 (runs on commits and change requests, which have no client UI yet) | - |
 | 6. Merge gates and approvals | - | - | FR-6.1 to FR-6.7 |
 | 7. Audit trail and reports | - | - | FR-7.1 to FR-7.7 |
-| 8. Group and access management | - | - | FR-8.1 to FR-8.11 |
+| 8. Group and access management | FR-8.1, FR-8.2, FR-8.11 | FR-8.3, FR-8.4, FR-8.5 | FR-8.6 to FR-8.10 |
 | Authentication and password reset | Login, registration, Google login, JWT, password reset, logout | - | - |

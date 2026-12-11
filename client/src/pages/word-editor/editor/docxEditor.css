@@ -253,3 +253,28 @@
 .docx-highlight {
   background: #fff2a8;
 }
+
+/* Briefly marks the block a compliance result points to. */
+.docx-compliance-flash {
+  animation: docx-compliance-flash 1.6s ease-out;
+  border-radius: 2px;
+}
+
+@keyframes docx-compliance-flash {
+  0%,
+  35% {
+    background-color: rgb(254 226 226);
+    box-shadow: 0 0 0 4px rgb(254 226 226);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docx-compliance-flash {
+    animation: none;
+  }
+}

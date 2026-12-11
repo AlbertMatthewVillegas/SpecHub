@@ -18,6 +18,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.example.server.compliance.dto.ComplianceRuleRequest;
+import com.example.server.compliance.dto.DraftComplianceCheckRequest;
+import com.example.server.entities.ComplianceCheckResult;
 import com.example.server.entities.Commit;
 import com.example.server.entities.Branch;
 import com.example.server.entities.ChangeRequest;
@@ -297,5 +299,110 @@ class ComplianceServiceTests {
 		assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
 		verify(accessService).requireDocumentAccess(actorId, selectedDocumentId);
 		verify(runs, never()).save(any(ComplianceCheckRun.class));
+	}
+
+	@Test
+	void draftCheckEvaluatesEnabledRulesWithoutPersistingARun() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		ComplianceRule scope = draftRule(documentId, RuleType.REQUIRED_SECTION, RuleSeverity.ADVISORY,
+				Map.of("heading", "Scope"), true);
+		ComplianceRule banned = draftRule(documentId, RuleType.BANNED_TEXT, RuleSeverity.GATING,
+				Map.of("text", "guarantee"), true);
+		ComplianceRule disabled = draftRule(documentId, RuleType.MANDATORY_TEXT, RuleSeverity.GATING,
+				Map.of("text", "never present"), false);
+		when(rules.findAllByDocumentIdOrderByCreatedAtDesc(documentId))
+				.thenReturn(List.of(scope, banned, disabled));
+
+		var response = service.checkDraft(actorId, documentId, new DraftComplianceCheckRequest(List.of(
+				new DraftComplianceCheckRequest.Block(DocumentBlockType.HEADING, "1. Scope", null),
+				new DraftComplianceCheckRequest.Block(DocumentBlockType.PARAGRAPH, "We guarantee uptime.", null))));
+
+		verify(accessService).requireDocumentAccess(actorId, documentId);
+		assertEquals(2, response.results().size());
+		assertFalse(response.passedGating());
+		assertEquals(2, response.blockCount());
+
+		var scopeResult = response.results().get(0);
+		assertEquals(scope.getId(), scopeResult.ruleId());
+		assertEquals(CheckResultStatus.PASS, scopeResult.status());
+		assertEquals(0, scopeResult.blockIndex());
+
+		var bannedResult = response.results().get(1);
+		assertEquals(CheckResultStatus.FAIL, bannedResult.status());
+		assertEquals(RuleSeverity.GATING, bannedResult.severity());
+		assertEquals(1, bannedResult.blockIndex());
+		assertEquals(3, bannedResult.locationStart());
+		assertEquals(12, bannedResult.locationEnd());
+
+		verify(runs, never()).save(any(ComplianceCheckRun.class));
+		verify(results, never()).saveAll(org.mockito.ArgumentMatchers.<List<ComplianceCheckResult>>any());
+	}
+
+	@Test
+	void draftCheckKeepsClauseNumbersOnlyForClauses() {
+		UUID documentId = UUID.randomUUID();
+		ComplianceRule numbering = draftRule(documentId, RuleType.FORMATTING, RuleSeverity.GATING,
+				Map.of("format", "CLAUSE_NUMBERING"), true);
+		when(rules.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(List.of(numbering));
+
+		var passing = service.checkDraft(UUID.randomUUID(), documentId, new DraftComplianceCheckRequest(List.of(
+				new DraftComplianceCheckRequest.Block(DocumentBlockType.PARAGRAPH, "Intro", "9"),
+				new DraftComplianceCheckRequest.Block(DocumentBlockType.CLAUSE, "Clause text", "1.1"))));
+		assertTrue(passing.passedGating());
+
+		var failing = service.checkDraft(UUID.randomUUID(), documentId, new DraftComplianceCheckRequest(List.of(
+				new DraftComplianceCheckRequest.Block(DocumentBlockType.CLAUSE, "Unnumbered", "  "))));
+		assertFalse(failing.passedGating());
+		assertEquals(0, failing.results().get(0).blockIndex());
+	}
+
+	@Test
+	void draftCheckRejectsBlocksWithoutATypeAndRequiresDocumentAccess() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+
+		ResponseStatusException invalid = assertThrows(ResponseStatusException.class,
+				() -> service.checkDraft(actorId, documentId, new DraftComplianceCheckRequest(List.of(
+						new DraftComplianceCheckRequest.Block(null, "text", null)))));
+		assertEquals(HttpStatus.BAD_REQUEST, invalid.getStatusCode());
+
+		UUID outsider = UUID.randomUUID();
+		doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
+				.when(accessService).requireDocumentAccess(outsider, documentId);
+		ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+				() -> service.checkDraft(outsider, documentId, new DraftComplianceCheckRequest(List.of())));
+		assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
+		verify(rules, never()).findAllByDocumentIdOrderByCreatedAtDesc(documentId);
+	}
+
+	private ComplianceRule draftRule(
+			UUID documentId,
+			RuleType type,
+			RuleSeverity severity,
+			Map<String, Object> config,
+			boolean enabled) {
+		ComplianceRule rule = new ComplianceRule();
+		rule.setId(UUID.randomUUID());
+		rule.setDocumentId(documentId);
+		rule.setName(type.name());
+		rule.setType(type);
+		rule.setSeverity(severity);
+		rule.setEnabled(enabled);
+		rule.setCurrentVersionId(UUID.randomUUID());
+		rule.setCreatedAt(Instant.now());
+		if (enabled) {
+			ComplianceRuleVersion version = new ComplianceRuleVersion();
+			version.setId(rule.getCurrentVersionId());
+			version.setRuleId(rule.getId());
+			version.setVersionNumber(1);
+			version.setName(type.name());
+			version.setType(type);
+			version.setSeverity(severity);
+			version.setConfig(config);
+			version.setEnabled(true);
+			when(versions.findById(version.getId())).thenReturn(Optional.of(version));
+		}
+		return rule;
 	}
 }

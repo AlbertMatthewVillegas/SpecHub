@@ -16,6 +16,8 @@ import com.example.server.compliance.dto.ComplianceCheckRunResponse;
 import com.example.server.compliance.dto.ComplianceRuleRequest;
 import com.example.server.compliance.dto.ComplianceRuleResponse;
 import com.example.server.compliance.dto.ComplianceRuleVersionResponse;
+import com.example.server.compliance.dto.DraftComplianceCheckRequest;
+import com.example.server.compliance.dto.DraftComplianceCheckResponse;
 import com.example.server.compliance.dto.SetComplianceRuleEnabledRequest;
 import com.example.server.entities.Branch;
 import com.example.server.entities.ChangeRequest;
@@ -50,6 +52,9 @@ public class ComplianceService {
 	private static final int MAX_NAME_LENGTH = 120;
 	private static final int MAX_DESCRIPTION_LENGTH = 1000;
 	private static final int MAX_RULE_TEXT_LENGTH = 500;
+	private static final int MAX_DRAFT_BLOCKS = 5000;
+	private static final int MAX_DRAFT_TEXT_LENGTH = 2_000_000;
+	private static final int MAX_CLAUSE_NUMBER_LENGTH = 50;
 	private static final List<String> FORMATS = List.of("UPPERCASE_HEADINGS", "CLAUSE_NUMBERING");
 	private static final Pattern WORD_PATTERN = Pattern.compile("[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*");
 	private static final Pattern SENTENCE_PATTERN = Pattern.compile("[.!?]+(?:\\s|$)");
@@ -282,6 +287,84 @@ public class ComplianceService {
 				.filter(found -> documentId.equals(found.getDocumentId()))
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commit not found"));
 		return executeChecks(commit, null, CheckTrigger.MANUAL, actorId);
+	}
+
+	/**
+	 * Evaluates unsaved editor content against the document's enabled rules (FR-5.4 preview).
+	 * Nothing is persisted: the run that counts for merge gating is still the one recorded on commit.
+	 */
+	@Transactional(readOnly = true)
+	public DraftComplianceCheckResponse checkDraft(
+			UUID actorId,
+			UUID documentId,
+			DraftComplianceCheckRequest request) {
+		accessService.requireDocumentAccess(actorId, documentId);
+		List<DocumentBlock> draftBlocks = toDraftBlocks(request);
+		Map<UUID, Integer> blockIndexes = new HashMap<>();
+		for (int index = 0; index < draftBlocks.size(); index++) {
+			blockIndexes.put(draftBlocks.get(index).getId(), index);
+		}
+
+		List<DraftComplianceCheckResponse.Result> draftResults = new ArrayList<>();
+		for (ComplianceRule rule : rules.findAllByDocumentIdOrderByCreatedAtDesc(documentId)) {
+			if (!rule.isEnabled()) {
+				continue;
+			}
+			ComplianceRuleVersion version = findCurrentVersion(rule);
+			ComplianceCheckResult result = evaluateRule(version, null, draftBlocks);
+			draftResults.add(new DraftComplianceCheckResponse.Result(
+					rule.getId(),
+					version.getId(),
+					version.getName(),
+					version.getVersionNumber(),
+					result.getStatus(),
+					result.getSeverity(),
+					result.getBlockId() == null ? null : blockIndexes.get(result.getBlockId()),
+					result.getLocationStart(),
+					result.getLocationEnd(),
+					result.getExplanation()));
+		}
+		boolean passedGating = draftResults.stream()
+				.noneMatch(result -> result.status() == CheckResultStatus.FAIL
+						&& result.severity() == RuleSeverity.GATING);
+		return new DraftComplianceCheckResponse(
+				documentId, passedGating, Instant.now(), draftBlocks.size(), draftResults);
+	}
+
+	private static List<DocumentBlock> toDraftBlocks(DraftComplianceCheckRequest request) {
+		if (request == null || request.blocks() == null) {
+			throw badRequest("Document blocks are required");
+		}
+		if (request.blocks().size() > MAX_DRAFT_BLOCKS) {
+			throw badRequest("A document can have no more than " + MAX_DRAFT_BLOCKS + " blocks");
+		}
+		List<DocumentBlock> draftBlocks = new ArrayList<>(request.blocks().size());
+		long totalLength = 0;
+		for (DraftComplianceCheckRequest.Block block : request.blocks()) {
+			if (block == null || block.type() == null) {
+				throw badRequest("Every document block needs a type");
+			}
+			String text = block.text() == null ? "" : block.text();
+			totalLength += text.length();
+			if (totalLength > MAX_DRAFT_TEXT_LENGTH) {
+				throw badRequest("The document is too large to check");
+			}
+			String clauseNumber = block.clauseNumber() == null || block.clauseNumber().isBlank()
+					? null
+					: block.clauseNumber().trim();
+			if (clauseNumber != null && clauseNumber.length() > MAX_CLAUSE_NUMBER_LENGTH) {
+				throw badRequest("Clause numbers must be no more than " + MAX_CLAUSE_NUMBER_LENGTH + " characters");
+			}
+
+			DocumentBlock draftBlock = new DocumentBlock();
+			draftBlock.setId(UUID.randomUUID());
+			draftBlock.setType(block.type());
+			draftBlock.setPosition(draftBlocks.size());
+			draftBlock.setClauseNumber(block.type() == DocumentBlockType.CLAUSE ? clauseNumber : null);
+			draftBlock.setContent(text);
+			draftBlocks.add(draftBlock);
+		}
+		return draftBlocks;
 	}
 
 	@Transactional

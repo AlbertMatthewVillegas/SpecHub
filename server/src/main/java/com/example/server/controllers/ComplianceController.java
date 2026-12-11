@@ -8,6 +8,8 @@ import com.example.server.compliance.dto.ComplianceCheckRunResponse;
 import com.example.server.compliance.dto.ComplianceRuleRequest;
 import com.example.server.compliance.dto.ComplianceRuleResponse;
 import com.example.server.compliance.dto.ComplianceRuleVersionResponse;
+import com.example.server.compliance.dto.DraftComplianceCheckRequest;
+import com.example.server.compliance.dto.DraftComplianceCheckResponse;
 import com.example.server.compliance.dto.SetComplianceRuleEnabledRequest;
 import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.services.AccessService;
@@ -111,6 +113,14 @@ public class ComplianceController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId) {
 		return complianceService.getCheckResults(actorId, documentId);
+	}
+
+	@PostMapping("/documents/{documentId}/checks/draft")
+	public DraftComplianceCheckResponse checkDraft(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID documentId,
+			@RequestBody DraftComplianceCheckRequest request) {
+		return complianceService.checkDraft(actorId, documentId, request);
 	}
 
 	@PostMapping("/documents/{documentId}/checks/{runId}/rerun")

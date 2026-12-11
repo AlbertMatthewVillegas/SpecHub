@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { AutoFocusPlugin } from '@lexical/react/LexicalAutoFocusPlugin'
 import { AutoLinkPlugin, createLinkMatcherWithRegExp } from '@lexical/react/LexicalAutoLinkPlugin'
 import { CheckListPlugin } from '@lexical/react/LexicalCheckListPlugin'
 import { ClickableLinkPlugin } from '@lexical/react/LexicalClickableLinkPlugin'
 import { LexicalComposer, type InitialConfigType } from '@lexical/react/LexicalComposer'
 import { ContentEditable } from '@lexical/react/LexicalContentEditable'
+import { EditorRefPlugin } from '@lexical/react/LexicalEditorRefPlugin'
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary'
 import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin'
 import { HorizontalRuleNode } from '@lexical/react/LexicalHorizontalRuleNode'
@@ -22,7 +23,7 @@ import { ListItemNode, ListNode } from '@lexical/list'
 import { TRANSFORMERS } from '@lexical/markdown'
 import { HeadingNode, QuoteNode } from '@lexical/rich-text'
 import { TableCellNode, TableNode, TableRowNode } from '@lexical/table'
-import { $getRoot, type EditorState } from 'lexical'
+import { $getRoot, type EditorState, type LexicalEditor } from 'lexical'
 import ToolbarPlugin from './ToolbarPlugin'
 import editorTheme from './editorTheme'
 import './docxEditor.css'
@@ -48,9 +49,11 @@ type DocxEditorProps = {
   documentId: string
   documentTitle: string
   onChange?: (editorState: EditorState) => void
+  /** Receives the Lexical editor so parts of the page outside the editor can read or select content. */
+  editorRef?: RefObject<LexicalEditor | null>
 }
 
-function DocxEditor({ documentId, documentTitle, onChange }: DocxEditorProps) {
+function DocxEditor({ documentId, documentTitle, onChange, editorRef }: DocxEditorProps) {
   const [wordCount, setWordCount] = useState(0)
 
   const initialConfig: InitialConfigType = {
@@ -122,6 +125,7 @@ function DocxEditor({ documentId, documentTitle, onChange }: DocxEditorProps) {
       <TabIndentationPlugin />
       <MarkdownShortcutPlugin transformers={TRANSFORMERS} />
       <OnChangePlugin ignoreSelectionChange onChange={handleChange} />
+      {editorRef && <EditorRefPlugin editorRef={editorRef} />}
     </LexicalComposer>
   )
 }

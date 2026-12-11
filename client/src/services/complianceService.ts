@@ -1,4 +1,11 @@
-import type { CheckResultStatus, CheckTrigger, RuleSeverity, RuleType, UUID } from '../entities/common'
+import type {
+  CheckResultStatus,
+  CheckTrigger,
+  DocumentBlockType,
+  RuleSeverity,
+  RuleType,
+  UUID,
+} from '../entities/common'
 import authService from './authservice'
 import type { DocumentSummary } from './documentService'
 
@@ -58,6 +65,34 @@ export interface ComplianceCheckRunItem {
   startedAt: string
   completedAt: string | null
   results: ComplianceCheckResultItem[]
+}
+
+export interface DraftComplianceBlock {
+  type: DocumentBlockType
+  text: string
+  clauseNumber: string | null
+}
+
+export interface DraftComplianceCheckResultItem {
+  ruleId: UUID
+  ruleVersionId: UUID
+  ruleName: string
+  ruleVersionNumber: number
+  status: CheckResultStatus
+  severity: RuleSeverity
+  /** Index into the blocks that were sent, or null when the draft had none. */
+  blockIndex: number | null
+  locationStart: number | null
+  locationEnd: number | null
+  explanation: string
+}
+
+export interface DraftComplianceCheckReport {
+  documentId: UUID
+  passedGating: boolean
+  checkedAt: string
+  blockCount: number
+  results: DraftComplianceCheckResultItem[]
 }
 
 export interface ComplianceRuleInput {
@@ -142,6 +177,31 @@ function isComplianceCheckRun(value: unknown): value is ComplianceCheckRunItem {
     && (value.completedAt === null || typeof value.completedAt === 'string')
     && Array.isArray(value.results)
     && value.results.every(isComplianceCheckResult)
+}
+
+function isDraftCheckResult(value: unknown, blockCount: number): value is DraftComplianceCheckResultItem {
+  return isRecord(value)
+    && typeof value.ruleId === 'string'
+    && typeof value.ruleVersionId === 'string'
+    && typeof value.ruleName === 'string'
+    && typeof value.ruleVersionNumber === 'number'
+    && (value.status === 'PASS' || value.status === 'FAIL')
+    && (value.severity === 'GATING' || value.severity === 'ADVISORY')
+    && (value.blockIndex === null
+      || (Number.isInteger(value.blockIndex) && (value.blockIndex as number) >= 0 && (value.blockIndex as number) < blockCount))
+    && (value.locationStart === null || typeof value.locationStart === 'number')
+    && (value.locationEnd === null || typeof value.locationEnd === 'number')
+    && typeof value.explanation === 'string'
+}
+
+function isDraftCheckReport(value: unknown): value is DraftComplianceCheckReport {
+  return isRecord(value)
+    && typeof value.documentId === 'string'
+    && typeof value.passedGating === 'boolean'
+    && typeof value.checkedAt === 'string'
+    && typeof value.blockCount === 'number'
+    && Array.isArray(value.results)
+    && value.results.every((result) => isDraftCheckResult(result, value.blockCount as number))
 }
 
 function isDocumentSummary(value: unknown): value is DocumentSummary {
@@ -336,6 +396,22 @@ const complianceService = {
     const response = await requestCompliance(documentPath(documentId, '/checks'), 'load compliance results')
     const runs = await parseArray(response, isComplianceCheckRun, 'compliance results')
     return requireSameDocument(runs, documentId, 'compliance results')
+  },
+  async checkDraft(documentId: UUID, blocks: DraftComplianceBlock[]): Promise<DraftComplianceCheckReport> {
+    const response = await requestCompliance(
+      documentPath(documentId, '/checks/draft'),
+      'check document compliance',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blocks }),
+      },
+    )
+    const result: unknown = await response.json()
+    if (!isDraftCheckReport(result) || result.blockCount !== blocks.length) {
+      throw new Error('The server returned an invalid compliance check response.')
+    }
+    return requireSameDocument([result], documentId, 'a compliance check')[0]
   },
   async rerunChecks(documentId: UUID, runId: UUID): Promise<ComplianceCheckRunItem> {
     const response = await requestCompliance(
