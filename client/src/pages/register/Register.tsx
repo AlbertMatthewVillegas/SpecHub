@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import GoogleAuthButton from '../../components/GoogleAuthButton/GoogleAuthButton'
 import { FormError, SubmitButtonContent } from '../components/FormConditionalContent'
+import PasswordInput from '../components/PasswordInput'
 import useRegister from './useRegister'
 
 function Register() {
@@ -36,7 +37,7 @@ function Register() {
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-email">Email address</label>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="register-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-password">Create a password</label>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" minLength={8} onChange={handleChange('password')} placeholder="At least 8 characters" required type="password" value={fields.password} />
+            <PasswordInput className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" minLength={8} onChange={handleChange('password')} placeholder="At least 8 characters" required value={fields.password} />
             <FormError className="text-xs text-red-700" message={error} />
             <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
               <SubmitButtonContent isSubmitting={isSubmitting} label="Create account" showArrow submittingLabel="Creating account..." />
