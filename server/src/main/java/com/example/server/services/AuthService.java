@@ -7,7 +7,9 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import com.example.server.auth.dto.AuthResponse;
+import com.example.server.entities.RevokedAccessToken;
 import com.example.server.entities.User;
+import com.example.server.repositories.RevokedAccessTokenRepository;
 import com.example.server.repositories.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -22,14 +24,17 @@ public class AuthService {
 	private static final int MAX_PASSWORD_BYTES = 72;
 
 	private final UserRepository users;
+	private final RevokedAccessTokenRepository revokedTokens;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 
 	public AuthService(
 			UserRepository users,
+			RevokedAccessTokenRepository revokedTokens,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService) {
 		this.users = users;
+		this.revokedTokens = revokedTokens;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 	}
@@ -98,7 +103,14 @@ public class AuthService {
 		users.save(user);
 	}
 
-	public void logout() {
+	@Transactional
+	public void logout(String token) {
+		RevokedAccessToken revokedToken = new RevokedAccessToken();
+		revokedToken.setTokenHash(jwtTokenService.hashToken(token));
+		revokedToken.setExpiresAt(jwtTokenService.getTokenExpiration(token));
+
+		revokedTokens.deleteByExpiresAtBefore(Instant.now());
+		revokedTokens.save(revokedToken);
 	}
 
 	private AuthResponse createAuthResponse(User user) {

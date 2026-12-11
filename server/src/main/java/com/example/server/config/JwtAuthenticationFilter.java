@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.example.server.entities.User;
+import com.example.server.repositories.RevokedAccessTokenRepository;
 import com.example.server.repositories.UserRepository;
 import com.example.server.services.JwtTokenService;
 import jakarta.servlet.FilterChain;
@@ -23,10 +24,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 	private final JwtTokenService jwtTokenService;
+	private final RevokedAccessTokenRepository revokedTokens;
 	private final UserRepository users;
 
-	public JwtAuthenticationFilter(JwtTokenService jwtTokenService, UserRepository users) {
+	public JwtAuthenticationFilter(
+			JwtTokenService jwtTokenService,
+			RevokedAccessTokenRepository revokedTokens,
+			UserRepository users) {
 		this.jwtTokenService = jwtTokenService;
+		this.revokedTokens = revokedTokens;
 		this.users = users;
 	}
 
@@ -47,7 +53,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		}
 
 		try {
-			UUID userId = jwtTokenService.verifyToken(authorization.substring("Bearer ".length()));
+			String token = authorization.substring("Bearer ".length());
+			UUID userId = jwtTokenService.verifyToken(token);
+			if (revokedTokens.existsById(jwtTokenService.hashToken(token))) {
+				throw new JwtTokenService.InvalidTokenException();
+			}
 			User user = users.findById(userId)
 					.filter(User::isActive)
 					.orElseThrow(JwtTokenService.InvalidTokenException::new);

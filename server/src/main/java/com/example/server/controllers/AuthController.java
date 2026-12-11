@@ -7,13 +7,16 @@ import com.example.server.auth.dto.RegisterRequest;
 import com.example.server.services.AuthService;
 import com.example.server.services.GoogleAuthService;
 import com.example.server.services.PasswordResetService;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -59,7 +62,13 @@ public class AuthController {
 	}
 
 	@PostMapping("/logout")
-	public void logout() {
-		authService.logout();
+	public void logout(
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+		if (authorization == null
+				|| !authorization.startsWith("Bearer ")
+				|| authorization.length() <= "Bearer ".length()) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+		}
+		authService.logout(authorization.substring("Bearer ".length()));
 	}
 }

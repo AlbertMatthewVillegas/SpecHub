@@ -3,6 +3,7 @@ package com.example.server.services;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -40,7 +41,7 @@ public class JwtTokenService {
 	}
 
 	public String issueToken(UUID userId) {
-		long issuedAt = java.time.Instant.now().getEpochSecond();
+		long issuedAt = Instant.now().getEpochSecond();
 		long expiresAt = Math.addExact(issuedAt, ttlSeconds);
 		String payload = "{\"iss\":\"" + ISSUER + "\",\"aud\":\"" + AUDIENCE
 				+ "\",\"sub\":\"" + userId + "\",\"iat\":" + issuedAt
@@ -51,6 +52,23 @@ public class JwtTokenService {
 	}
 
 	public UUID verifyToken(String token) {
+		return verifyTokenClaims(token).userId();
+	}
+
+	public Instant getTokenExpiration(String token) {
+		return verifyTokenClaims(token).expiresAt();
+	}
+
+	public String hashToken(String token) {
+		try {
+			return Base64.getUrlEncoder().withoutPadding().encodeToString(
+					MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+		} catch (GeneralSecurityException exception) {
+			throw new IllegalStateException("Unable to hash access token", exception);
+		}
+	}
+
+	private TokenClaims verifyTokenClaims(String token) {
 		if (token == null || token.length() > 4096) {
 			throw new InvalidTokenException();
 		}
@@ -84,16 +102,20 @@ public class JwtTokenService {
 
 			long issuedAt = numberClaim(claims, "iat");
 			long expiresAt = numberClaim(claims, "exp");
-			long now = java.time.Instant.now().getEpochSecond();
+			long now = Instant.now().getEpochSecond();
 			if (issuedAt > now + 60 || expiresAt <= now || expiresAt <= issuedAt
 					|| expiresAt - issuedAt > ttlSeconds + 60) {
 				throw new InvalidTokenException();
 			}
-			return UUID.fromString(stringClaim(claims, "sub"));
+			return new TokenClaims(
+					UUID.fromString(stringClaim(claims, "sub")),
+					Instant.ofEpochSecond(expiresAt));
 		} catch (IllegalArgumentException | IllegalStateException | JsonParseException exception) {
 			throw new InvalidTokenException();
 		}
 	}
+
+	private record TokenClaims(UUID userId, Instant expiresAt) {}
 
 	private byte[] sign(String input) {
 		try {

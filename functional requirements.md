@@ -10,14 +10,14 @@ This document maps the services in SpecHub to the functional requirements in the
 
 ## AuthService
 
-**Entities:** `User`, `PasswordResetToken`
+**Entities:** `User`, `PasswordResetToken`, `RevokedAccessToken`
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
 | Implemented | `login(email, password)` | FR-7.1, NFR-SEC.1 | Verifies the normalized email and encoded password, loads the user, updates the last-login time, and issues a JWT. |
 | Implemented | `register(name, email, password)` | NFR-SEC.1 | Validates the user details, prevents duplicate email addresses, creates an active user, and issues a JWT. |
 | Implemented | `changePassword(...)` | NFR-SEC.6 | Verifies the current password, validates the new password, and updates the encoded password. |
-| Partial | `logout()` | NFR-SEC.1 | The client clears the stored token and user; the server logout method is currently empty. |
+| Implemented | `logout(token)` | NFR-SEC.1 | The dashboard calls the logout endpoint; the server stores a hash of the token until it expires, and the JWT authentication filter rejects revoked tokens. The client also clears its stored token and user. |
 
 ## GoogleAuthService
 
@@ -44,6 +44,7 @@ This document maps the services in SpecHub to the functional requirements in the
 |---|---|---|---|
 | Implemented | `issueToken(userId)` | NFR-SEC.1, NFR-SEC.2 | Creates a signed application access token for the user. |
 | Implemented | `verifyToken(token)` | NFR-SEC.1, NFR-SEC.2 | Parses, validates, and returns the user ID from a signed token. |
+| Implemented | `getTokenExpiration(token)`, `hashToken(token)` | NFR-SEC.1 | Validates the token to retrieve its expiry and creates a SHA-256 fingerprint for server-side revocation tracking. |
 
 ## DocumentService
 
@@ -207,4 +208,4 @@ No audit hash chain or export behavior is currently implemented.
 | 6. Merge gates and approvals | - | - | FR-6.1 to FR-6.7 |
 | 7. Audit trail and reports | - | - | FR-7.1 to FR-7.7 |
 | 8. Group and access management | - | - | FR-8.1 to FR-8.11 |
-| Authentication and password reset | Login, registration, Google login, JWT, password reset | Logout | - |
+| Authentication and password reset | Login, registration, Google login, JWT, password reset, logout | - | - |
