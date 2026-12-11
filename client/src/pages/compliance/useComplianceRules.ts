@@ -1,37 +1,45 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import complianceService, { type ComplianceRuleItem } from '../../services/complianceService'
 import type { DocumentSummary } from '../../services/documentService'
 
+type LoadedRules = {
+  documentId: string
+  document: DocumentSummary | null
+  rules: ComplianceRuleItem[]
+  error: string
+}
+
 function useComplianceRules() {
   const { documentId } = useParams()
-  const navigate = useNavigate()
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [rules, setRules] = useState<ComplianceRuleItem[]>([])
-  const [rulesDocumentId, setRulesDocumentId] = useState<string | null>(null)
-  const [error, setError] = useState('')
-  const [isLoadingDocuments, setIsLoadingDocuments] = useState(true)
+  const [loaded, setLoaded] = useState<LoadedRules | null>(null)
+  const [actionError, setActionError] = useState('')
   const [pendingRuleId, setPendingRuleId] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!documentId) {
+      return
+    }
+
     let isMounted = true
-    complianceService.getManagedDocuments()
-      .then((result) => {
+    const targetDocumentId = documentId
+    Promise.all([
+      complianceService.getManagedDocument(targetDocumentId),
+      complianceService.getRules(targetDocumentId),
+    ])
+      .then(([document, rules]) => {
         if (isMounted) {
-          setDocuments(result)
-          if (documentId && !result.some((document) => document.id === documentId)) {
-            setError('You do not have a Compliance Officer or Administrator role on this document.')
-          }
+          setLoaded({ documentId: targetDocumentId, document, rules, error: '' })
         }
       })
       .catch((requestError: unknown) => {
         if (isMounted) {
-          setError(requestError instanceof Error ? requestError.message : 'Unable to load compliance documents.')
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingDocuments(false)
+          setLoaded({
+            documentId: targetDocumentId,
+            document: null,
+            rules: [],
+            error: requestError instanceof Error ? requestError.message : 'Unable to load compliance rules.',
+          })
         }
       })
 
@@ -40,63 +48,40 @@ function useComplianceRules() {
     }
   }, [documentId])
 
-  useEffect(() => {
-    if (!documentId || !documents.some((document) => document.id === documentId)) {
-      return
-    }
-
-    let isMounted = true
-    const targetDocumentId = documentId
-    complianceService.getRules(targetDocumentId)
-      .then((result) => {
-        if (isMounted) {
-          setRules(result)
-          setRulesDocumentId(targetDocumentId)
-          setError('')
-        }
-      })
-      .catch((requestError: unknown) => {
-        if (isMounted) {
-          setError(requestError instanceof Error ? requestError.message : 'Unable to load compliance rules.')
-        }
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [documentId, documents])
+  const current = loaded && loaded.documentId === documentId ? loaded : null
 
   async function toggleRule(rule: ComplianceRuleItem) {
+    if (!documentId || rule.documentId !== documentId) {
+      setActionError('This rule does not belong to the selected document.')
+      return
+    }
+    const targetDocumentId = documentId
     setPendingRuleId(rule.id)
-    setError('')
+    setActionError('')
     try {
-      const updatedRule = await complianceService.setRuleEnabled(rule.id, !rule.enabled)
-      setRules((currentRules) => currentRules.map((current) => (
-        current.id === updatedRule.id ? updatedRule : current
-      )))
+      const updatedRule = await complianceService.setRuleEnabled(targetDocumentId, rule.id, !rule.enabled)
+      setLoaded((state) => (state && state.documentId === targetDocumentId
+        ? {
+            ...state,
+            rules: state.rules.map((item) => (item.id === updatedRule.id ? updatedRule : item)),
+          }
+        : state))
     } catch (requestError: unknown) {
-      setError(requestError instanceof Error ? requestError.message : 'Unable to update the rule.')
+      setActionError(requestError instanceof Error ? requestError.message : 'Unable to update the rule.')
     } finally {
       setPendingRuleId(null)
     }
   }
 
-  function selectDocument(selectedDocumentId: string) {
-    setError('')
-    navigate(`/compliance/${encodeURIComponent(selectedDocumentId)}/rules`)
-  }
-
-  const isSelectedDocumentManaged = documents.some((document) => document.id === documentId)
-
   return {
     documentId,
-    documents,
-    error,
-    isLoadingDocuments,
-    isLoadingRules: Boolean(documentId && isSelectedDocumentManaged && rulesDocumentId !== documentId),
+    document: current?.document ?? null,
+    error: !documentId
+      ? 'A document is required to manage compliance rules.'
+      : current?.error || actionError,
+    isLoading: Boolean(documentId && !current),
     pendingRuleId,
-    rules: rulesDocumentId === documentId ? rules : [],
-    selectDocument,
+    rules: current?.rules ?? [],
     toggleRule,
   }
 }

@@ -55,12 +55,16 @@ function useComplianceCheckResults() {
   }, [documentId])
 
   useEffect(() => {
-    if (activeTab !== 'versions' || rules.length === 0) {
+    if (!documentId || activeTab !== 'versions' || rules.length === 0) {
       return
     }
 
     let isMounted = true
-    Promise.all(rules.map(async (rule) => [rule.id, await complianceService.getRuleVersionHistory(rule.id)] as const))
+    const targetDocumentId = documentId
+    Promise.all(rules.map(async (rule) => [
+      rule.id,
+      await complianceService.getRuleVersionHistory(targetDocumentId, rule.id),
+    ] as const))
       .then((entries) => {
         if (isMounted) {
           setHistories(Object.fromEntries(entries))
@@ -80,13 +84,16 @@ function useComplianceCheckResults() {
     return () => {
       isMounted = false
     }
-  }, [activeTab, rules])
+  }, [activeTab, documentId, rules])
 
   async function rerunChecks(runId: string) {
+    if (!documentId) {
+      return
+    }
     setPendingRunId(runId)
     setError('')
     try {
-      const newRun = await complianceService.rerunChecks(runId)
+      const newRun = await complianceService.rerunChecks(documentId, runId)
       setRuns((currentRuns) => [newRun, ...currentRuns])
     } catch (requestError: unknown) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to rerun compliance checks.')

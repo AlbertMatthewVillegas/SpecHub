@@ -38,7 +38,7 @@ function App() {
         <Route path="/home" element={<Home />} />
         <Route path="/documents/new" element={<CreateDocument />} />
         <Route path="/document-options/:documentId" element={<DocumentOptions />} />
-        <Route path="/compliance" element={<ComplianceRules />} />
+        <Route path="/compliance" element={<Navigate to="/home" replace />} />
         <Route path="/compliance/:documentId/rules" element={<ComplianceRules />} />
         <Route path="/compliance/:documentId/rules/new" element={<ComplianceRuleEditor />} />
         <Route path="/compliance/:documentId/rules/:ruleId/edit" element={<ComplianceRuleEditor />} />

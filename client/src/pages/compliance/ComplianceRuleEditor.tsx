@@ -12,7 +12,7 @@ function ComplianceRuleEditor() {
     return <Navigate to="/login" replace />
   }
 
-  const documentId = state.document?.id
+  const documentId = state.documentId
 
   return (
     <main className="min-h-screen bg-[#f7f6f2] text-[#242328]">
@@ -23,7 +23,7 @@ function ComplianceRuleEditor() {
         </Link>
         <Link
           className="text-sm font-semibold text-[#547462] hover:text-[#26443c]"
-          to={documentId ? `/compliance/${encodeURIComponent(documentId)}/rules` : '/compliance'}
+          to={documentId ? `/compliance/${encodeURIComponent(documentId)}/rules` : '/home'}
         >
           Back to rules
         </Link>
@@ -96,7 +96,7 @@ function ComplianceRuleEditor() {
               </button>
               <Link
                 className="rounded-lg border border-[#26443c]/20 px-5 py-3 text-sm font-semibold text-[#26443c] hover:bg-[#f3f7ef]"
-                to={documentId ? `/compliance/${encodeURIComponent(documentId)}/rules` : '/compliance'}
+                to={documentId ? `/compliance/${encodeURIComponent(documentId)}/rules` : '/home'}
               >
                 Cancel
               </Link>

@@ -225,81 +225,125 @@ async function parseArray<T>(
   return result
 }
 
+function documentPath(documentId: UUID, path = '') {
+  return `/documents/${encodeURIComponent(documentId)}${path}`
+}
+
+function requireSameDocument<T extends { documentId: UUID }>(items: T[], documentId: UUID, itemName: string): T[] {
+  if (items.some((item) => item.documentId !== documentId)) {
+    throw new Error(`The server returned ${itemName} for a different document.`)
+  }
+  return items
+}
+
+async function parseRule(response: Response, documentId: UUID): Promise<ComplianceRuleItem> {
+  const result: unknown = await response.json()
+  if (!isComplianceRule(result)) {
+    throw new Error('The server returned an invalid compliance rule response.')
+  }
+  return requireSameDocument([result], documentId, 'a compliance rule')[0]
+}
+
+async function parseCheckRun(response: Response, documentId: UUID): Promise<ComplianceCheckRunItem> {
+  const result: unknown = await response.json()
+  if (!isComplianceCheckRun(result)) {
+    throw new Error('The server returned an invalid compliance run response.')
+  }
+  return requireSameDocument([result], documentId, 'a compliance run')[0]
+}
+
 const complianceService = {
   async getManagedDocuments(): Promise<DocumentSummary[]> {
     const response = await requestCompliance('/managed-documents', 'load compliance documents')
     return parseArray(response, isDocumentSummary, 'managed documents')
   },
+  async getManagedDocument(documentId: UUID): Promise<DocumentSummary> {
+    const response = await requestCompliance(documentPath(documentId), 'load the compliance document')
+    const result: unknown = await response.json()
+    if (!isDocumentSummary(result) || result.id !== documentId) {
+      throw new Error('The server returned an invalid compliance document response.')
+    }
+    return result
+  },
   async getRules(documentId: UUID): Promise<ComplianceRuleItem[]> {
-    const query = new URLSearchParams({ documentId })
-    const response = await requestCompliance(`/rules?${query}`, 'load compliance rules')
-    return parseArray(response, isComplianceRule, 'compliance rules')
+    const response = await requestCompliance(documentPath(documentId, '/rules'), 'load compliance rules')
+    const rules = await parseArray(response, isComplianceRule, 'compliance rules')
+    return requireSameDocument(rules, documentId, 'compliance rules')
+  },
+  async getRule(documentId: UUID, ruleId: UUID): Promise<ComplianceRuleItem> {
+    const response = await requestCompliance(
+      documentPath(documentId, `/rules/${encodeURIComponent(ruleId)}`),
+      'load compliance rule',
+    )
+    return parseRule(response, documentId)
   },
   async createComplianceRule(documentId: UUID, input: ComplianceRuleInput): Promise<ComplianceRuleItem> {
-    const query = new URLSearchParams({ documentId })
-    const response = await requestCompliance(`/rules?${query}`, 'create compliance rule', {
+    const response = await requestCompliance(documentPath(documentId, '/rules'), 'create compliance rule', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
-    const result: unknown = await response.json()
-    if (!isComplianceRule(result)) {
-      throw new Error('The server returned an invalid compliance rule response.')
-    }
-    return result
+    return parseRule(response, documentId)
   },
-  async updateComplianceRule(ruleId: UUID, input: ComplianceRuleInput): Promise<ComplianceRuleItem> {
-    const response = await requestCompliance(`/rules/${encodeURIComponent(ruleId)}`, 'update compliance rule', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    })
-    const result: unknown = await response.json()
-    if (!isComplianceRule(result)) {
-      throw new Error('The server returned an invalid compliance rule response.')
-    }
-    return result
-  },
-  async setRuleEnabled(ruleId: UUID, enabled: boolean): Promise<ComplianceRuleItem> {
-    const response = await requestCompliance(`/rules/${encodeURIComponent(ruleId)}/enabled`, 'update rule status', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
-    })
-    const result: unknown = await response.json()
-    if (!isComplianceRule(result)) {
-      throw new Error('The server returned an invalid compliance rule response.')
-    }
-    return result
-  },
-  async getRuleVersionHistory(ruleId: UUID): Promise<ComplianceRuleVersionItem[]> {
+  async updateComplianceRule(
+    documentId: UUID,
+    ruleId: UUID,
+    input: ComplianceRuleInput,
+  ): Promise<ComplianceRuleItem> {
     const response = await requestCompliance(
-      `/rules/${encodeURIComponent(ruleId)}/history`,
+      documentPath(documentId, `/rules/${encodeURIComponent(ruleId)}`),
+      'update compliance rule',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    )
+    return parseRule(response, documentId)
+  },
+  async setRuleEnabled(documentId: UUID, ruleId: UUID, enabled: boolean): Promise<ComplianceRuleItem> {
+    const response = await requestCompliance(
+      documentPath(documentId, `/rules/${encodeURIComponent(ruleId)}/enabled`),
+      'update rule status',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      },
+    )
+    return parseRule(response, documentId)
+  },
+  async getRuleVersionHistory(documentId: UUID, ruleId: UUID): Promise<ComplianceRuleVersionItem[]> {
+    const response = await requestCompliance(
+      documentPath(documentId, `/rules/${encodeURIComponent(ruleId)}/history`),
       'load rule version history',
     )
-    return parseArray(response, isComplianceRuleVersion, 'compliance rule history')
+    const history = await parseArray(response, isComplianceRuleVersion, 'compliance rule history')
+    if (history.some((version) => version.ruleId !== ruleId)) {
+      throw new Error('The server returned history for a different compliance rule.')
+    }
+    return history
   },
   async getRulesInForceAt(documentId: UUID, at: string): Promise<ComplianceRuleVersionItem[]> {
-    const query = new URLSearchParams({ documentId, at })
-    const response = await requestCompliance(`/rules/in-force?${query}`, 'load rules in force')
+    const query = new URLSearchParams({ at })
+    const response = await requestCompliance(
+      documentPath(documentId, `/rules/in-force?${query}`),
+      'load rules in force',
+    )
     return parseArray(response, isComplianceRuleVersion, 'rules in force')
   },
   async getCheckResults(documentId: UUID): Promise<ComplianceCheckRunItem[]> {
-    const query = new URLSearchParams({ documentId })
-    const response = await requestCompliance(`/checks?${query}`, 'load compliance results')
-    return parseArray(response, isComplianceCheckRun, 'compliance results')
+    const response = await requestCompliance(documentPath(documentId, '/checks'), 'load compliance results')
+    const runs = await parseArray(response, isComplianceCheckRun, 'compliance results')
+    return requireSameDocument(runs, documentId, 'compliance results')
   },
-  async rerunChecks(runId: UUID): Promise<ComplianceCheckRunItem> {
+  async rerunChecks(documentId: UUID, runId: UUID): Promise<ComplianceCheckRunItem> {
     const response = await requestCompliance(
-      `/checks/${encodeURIComponent(runId)}/rerun`,
+      documentPath(documentId, `/checks/${encodeURIComponent(runId)}/rerun`),
       'rerun compliance checks',
       { method: 'POST' },
     )
-    const result: unknown = await response.json()
-    if (!isComplianceCheckRun(result)) {
-      throw new Error('The server returned an invalid compliance run response.')
-    }
-    return result
+    return parseCheckRun(response, documentId)
   },
 }
 

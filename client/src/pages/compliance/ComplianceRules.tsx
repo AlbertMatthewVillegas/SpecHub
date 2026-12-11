@@ -28,12 +28,9 @@ function ComplianceRules() {
           Define and maintain the checks that run against document commits and change requests.
         </p>
         <ComplianceRulesContent
-          documentId={state.documentId}
-          documents={state.documents}
+          document={state.document}
           error={state.error}
-          isLoadingDocuments={state.isLoadingDocuments}
-          isLoadingRules={state.isLoadingRules}
-          onSelectDocument={state.selectDocument}
+          isLoading={state.isLoading}
           onToggleRule={state.toggleRule}
           pendingRuleId={state.pendingRuleId}
           rules={state.rules}

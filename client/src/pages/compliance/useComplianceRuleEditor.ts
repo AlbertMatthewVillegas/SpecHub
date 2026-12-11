@@ -52,16 +52,10 @@ function useComplianceRuleEditor() {
     const targetDocumentId = documentId
     async function loadEditor() {
       try {
-        const managedDocuments = await complianceService.getManagedDocuments()
-        const managedDocument = managedDocuments.find((item) => item.id === targetDocumentId)
-        if (!managedDocument) {
-          throw new Error('You do not have a Compliance Officer or Administrator role on this document.')
-        }
-        const ruleList = ruleId ? await complianceService.getRules(targetDocumentId) : []
-        const rule = ruleId ? ruleList.find((item) => item.id === ruleId) : undefined
-        if (ruleId && !rule) {
-          throw new Error('The compliance rule could not be found.')
-        }
+        const [managedDocument, rule] = await Promise.all([
+          complianceService.getManagedDocument(targetDocumentId),
+          ruleId ? complianceService.getRule(targetDocumentId, ruleId) : Promise.resolve(undefined),
+        ])
         if (isMounted) {
           setDocument(managedDocument)
           if (rule) {
@@ -115,7 +109,7 @@ function useComplianceRuleEditor() {
     setIsSaving(true)
     try {
       if (ruleId) {
-        await complianceService.updateComplianceRule(ruleId, input)
+        await complianceService.updateComplianceRule(documentId, ruleId, input)
       } else {
         await complianceService.createComplianceRule(documentId, input)
       }
@@ -131,6 +125,7 @@ function useComplianceRuleEditor() {
     config,
     description,
     document,
+    documentId,
     error: !documentId ? 'A document is required to manage a compliance rule.' : error,
     isLoading: documentId ? isLoading : false,
     isSaving,
