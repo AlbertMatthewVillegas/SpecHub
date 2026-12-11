@@ -1,4 +1,5 @@
 import { Link, Navigate, useParams } from 'react-router'
+import { ChevronLeft } from 'lucide-react'
 import authService from '../../services/authservice'
 import GroupManagement from './GroupManagement'
 import useDocumentSettingsAccess from './useDocumentSettingsAccess'
@@ -22,7 +23,8 @@ function DocumentOptions() {
           <span className="grid size-8 place-items-center rounded-xl rounded-br-sm bg-[#c9ef9a] text-xl text-[#28443c]">s</span>
           spechub
         </Link>
-        <Link className="text-sm font-semibold text-[#547462] hover:text-[#26443c]" to="/home">
+        <Link className="flex items-center gap-1 text-sm font-semibold text-[#547462] hover:text-[#26443c]" to="/home">
+          <ChevronLeft aria-hidden="true" size={16} />
           Back to your space
         </Link>
       </header>
