@@ -1,0 +1,129 @@
+import { useState } from 'react'
+import { AutoFocusPlugin } from '@lexical/react/LexicalAutoFocusPlugin'
+import { AutoLinkPlugin, createLinkMatcherWithRegExp } from '@lexical/react/LexicalAutoLinkPlugin'
+import { CheckListPlugin } from '@lexical/react/LexicalCheckListPlugin'
+import { ClickableLinkPlugin } from '@lexical/react/LexicalClickableLinkPlugin'
+import { LexicalComposer, type InitialConfigType } from '@lexical/react/LexicalComposer'
+import { ContentEditable } from '@lexical/react/LexicalContentEditable'
+import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary'
+import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin'
+import { HorizontalRuleNode } from '@lexical/react/LexicalHorizontalRuleNode'
+import { HorizontalRulePlugin } from '@lexical/react/LexicalHorizontalRulePlugin'
+import { LinkPlugin } from '@lexical/react/LexicalLinkPlugin'
+import { ListPlugin } from '@lexical/react/LexicalListPlugin'
+import { MarkdownShortcutPlugin } from '@lexical/react/LexicalMarkdownShortcutPlugin'
+import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
+import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin'
+import { TabIndentationPlugin } from '@lexical/react/LexicalTabIndentationPlugin'
+import { TablePlugin } from '@lexical/react/LexicalTablePlugin'
+import { CodeHighlightNode, CodeNode } from '@lexical/code'
+import { AutoLinkNode, LinkNode } from '@lexical/link'
+import { ListItemNode, ListNode } from '@lexical/list'
+import { TRANSFORMERS } from '@lexical/markdown'
+import { HeadingNode, QuoteNode } from '@lexical/rich-text'
+import { TableCellNode, TableNode, TableRowNode } from '@lexical/table'
+import { $getRoot, type EditorState } from 'lexical'
+import ToolbarPlugin from './ToolbarPlugin'
+import editorTheme from './editorTheme'
+import './docxEditor.css'
+
+const URL_PATTERN = /((https?:\/\/(www\.)?)|(www\.))[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_+.~#?&//=]*)/
+const EMAIL_PATTERN = /(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))/
+
+const linkMatchers = [
+  createLinkMatcherWithRegExp(URL_PATTERN, (text) => (text.startsWith('http') ? text : `https://${text}`)),
+  createLinkMatcherWithRegExp(EMAIL_PATTERN, (text) => `mailto:${text}`),
+]
+
+function validateUrl(url: string) {
+  try {
+    const parsed = new URL(url)
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(parsed.protocol)
+  } catch {
+    return false
+  }
+}
+
+type DocxEditorProps = {
+  documentId: string
+  documentTitle: string
+  onChange?: (editorState: EditorState) => void
+}
+
+function DocxEditor({ documentId, documentTitle, onChange }: DocxEditorProps) {
+  const [wordCount, setWordCount] = useState(0)
+
+  const initialConfig: InitialConfigType = {
+    namespace: `spechub-docx-${documentId}`,
+    theme: editorTheme,
+    nodes: [
+      HeadingNode,
+      QuoteNode,
+      ListNode,
+      ListItemNode,
+      LinkNode,
+      AutoLinkNode,
+      CodeNode,
+      CodeHighlightNode,
+      TableNode,
+      TableRowNode,
+      TableCellNode,
+      HorizontalRuleNode,
+    ],
+    onError(error) {
+      throw error
+    },
+  }
+
+  function handleChange(editorState: EditorState) {
+    editorState.read(() => {
+      const text = $getRoot().getTextContent().trim()
+      setWordCount(text ? text.split(/\s+/).length : 0)
+    })
+    onChange?.(editorState)
+  }
+
+  return (
+    <LexicalComposer initialConfig={initialConfig} key={documentId}>
+      <div className="flex h-full min-h-0 flex-col">
+        <ToolbarPlugin documentTitle={documentTitle} />
+        <div className="flex-1 overflow-y-auto bg-[#eceae6] px-4 py-8">
+          <div className="docx-page">
+            <RichTextPlugin
+              contentEditable={(
+                <ContentEditable
+                  aria-label="Document body"
+                  aria-placeholder="Start typing your document..."
+                  className="min-h-[880px] outline-none"
+                  placeholder={(
+                    <p className="docx-placeholder">
+                      Start typing your document...
+                    </p>
+                  )}
+                />
+              )}
+              ErrorBoundary={LexicalErrorBoundary}
+            />
+          </div>
+        </div>
+        <footer className="flex h-8 shrink-0 items-center justify-end border-t border-black/10 bg-white px-4 text-xs text-[#77747b]">
+          {wordCount} {wordCount === 1 ? 'word' : 'words'}
+        </footer>
+      </div>
+      <AutoFocusPlugin />
+      <HistoryPlugin />
+      <ListPlugin />
+      <CheckListPlugin />
+      <LinkPlugin validateUrl={validateUrl} />
+      <AutoLinkPlugin matchers={linkMatchers} />
+      <ClickableLinkPlugin />
+      <TablePlugin hasCellMerge hasCellBackgroundColor />
+      <HorizontalRulePlugin />
+      <TabIndentationPlugin />
+      <MarkdownShortcutPlugin transformers={TRANSFORMERS} />
+      <OnChangePlugin ignoreSelectionChange onChange={handleChange} />
+    </LexicalComposer>
+  )
+}
+
+export default DocxEditor

@@ -13,6 +13,7 @@ import ResetPassword from './pages/login/ResetPassword'
 import ComplianceRules from './pages/compliance/ComplianceRules'
 import ComplianceRuleEditor from './pages/compliance/ComplianceRuleEditor'
 import ComplianceCheckResults from './pages/compliance/ComplianceCheckResults'
+import LazyWordEditor from './pages/word-editor/LazyWordEditor'
 
 function SessionExpiryRedirect() {
   const navigate = useNavigate()
@@ -37,6 +38,7 @@ function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/home" element={<Home />} />
         <Route path="/documents/new" element={<CreateDocument />} />
+        <Route path="/documents/:documentId/editor" element={<LazyWordEditor />} />
         <Route path="/document-options/:documentId" element={<DocumentOptions />} />
         <Route path="/compliance" element={<Navigate to="/home" replace />} />
         <Route path="/compliance/:documentId/rules" element={<ComplianceRules />} />

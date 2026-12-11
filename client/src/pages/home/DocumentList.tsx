@@ -26,7 +26,15 @@ function DocumentList({ documents, userId }: DocumentListProps) {
           <li className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)]" key={document.id}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="font-display text-lg font-semibold">{document.title}</h3>
+                <h3 className="font-display text-lg font-semibold">
+                  <Link
+                    className="hover:text-[#26443c] hover:underline"
+                    state={{ title: document.title }}
+                    to={`/documents/${encodeURIComponent(document.id)}/editor`}
+                  >
+                    {document.title}
+                  </Link>
+                </h3>
                 {document.ownerId !== userId && (
                   <p className="mt-1 text-xs font-semibold text-[#547462]">Shared with you</p>
                 )}
