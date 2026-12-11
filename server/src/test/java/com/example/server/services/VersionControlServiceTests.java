@@ -4,16 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
+import com.example.server.entities.DocumentBlock;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentBlockRepository;
@@ -79,5 +82,37 @@ class VersionControlServiceTests {
 		assertTrue(response.createdAt().isBefore(Instant.now()));
 		verify(complianceService).runChecksOnCommit(actorId, response.id());
 		verify(complianceService).runChecksForChangeRequestsOnBranch(actorId, branchId);
+	}
+
+	@Test
+	void replacementBlocksBecomeTheNewCommitsContentBeforeComplianceRuns() {
+		UUID actorId = UUID.randomUUID();
+		UUID branchId = UUID.randomUUID();
+		UUID parentCommitId = UUID.randomUUID();
+		Branch branch = new Branch();
+		branch.setId(branchId);
+		branch.setDocumentId(UUID.randomUUID());
+		branch.setHeadCommitId(parentCommitId);
+		Commit parent = new Commit();
+		parent.setId(parentCommitId);
+		parent.setContentHash("old-content");
+		when(branches.findById(branchId)).thenReturn(Optional.of(branch));
+		when(commits.findById(parentCommitId)).thenReturn(Optional.of(parent));
+		when(commits.save(any(Commit.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		DocumentBlock first = new DocumentBlock();
+		first.setContentHash("a");
+		DocumentBlock second = new DocumentBlock();
+		second.setContentHash("b");
+
+		var response = service.createCommit(
+				actorId, new CreateCommitRequest(branchId, "Edit"), new ArrayList<>(List.of(first, second)));
+
+		verify(blocks, never()).findAllByCommitIdOrderByPositionAsc(parentCommitId);
+		verify(blocks).saveAll(List.of(first, second));
+		assertEquals(response.id(), first.getCommitId());
+		assertEquals(1, second.getPosition());
+		assertNotNull(first.getId());
+		assertEquals(VersionControlService.sha256("a\nb\n"), response.contentHash());
+		verify(complianceService).runChecksOnCommit(actorId, response.id());
 	}
 }

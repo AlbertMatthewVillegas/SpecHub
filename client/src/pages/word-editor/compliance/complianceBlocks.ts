@@ -16,7 +16,7 @@ import {
 import type { DraftComplianceBlock } from '../../../services/complianceService'
 
 /** Where a text node's characters sit inside the block text sent to the server. */
-type TextSegment = {
+export type TextSegment = {
   key: NodeKey
   start: number
   end: number
@@ -30,9 +30,10 @@ export type ExtractedComplianceBlock = {
 }
 
 // "1 ", "2.3 ", "4.1.2) " or "5. " at the start of a paragraph marks a numbered clause.
-const CLAUSE_PREFIX = /^\s*(\d+(?:\.\d+)*)[.)]?\s+\S/
+export const CLAUSE_PREFIX = /^\s*(\d+(?:\.\d+)*)[.)]?\s+\S/
 
-function $collectText(root: ElementNode) {
+/** A block's text as sent to the server, and where each text node's characters sit in it. */
+export function $collectText(root: ElementNode) {
   let text = ''
   const segments: TextSegment[] = []
 

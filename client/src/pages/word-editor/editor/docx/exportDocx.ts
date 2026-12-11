@@ -318,10 +318,25 @@ function numberingLevels(format: 'bullet' | 'number') {
   }))
 }
 
+export type DocxExportOptions = {
+  /** Printed at the top of the document, for example when it is not the approved version (FR-2.7). */
+  warning?: string | null
+}
+
 /** Builds a .docx file from the editor's current content. */
-export async function exportDocx(editorState: EditorState): Promise<Blob> {
+export async function exportDocx(editorState: EditorState, options: DocxExportOptions = {}): Promise<Blob> {
   const context: ExportContext = { listInstance: 0 }
-  const children = editorState.read(() => blocks($getRoot().getChildren(), context))
+  const children: BlockChild[] = editorState.read(() => blocks($getRoot().getChildren(), context))
+  if (options.warning) {
+    children.unshift(new Paragraph({
+      border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'B42318', space: 4 } },
+      spacing: { after: 240 },
+      children: [
+        new TextRun({ text: 'Warning: ', bold: true, color: 'B42318' }),
+        new TextRun({ text: options.warning, color: 'B42318' }),
+      ],
+    }))
+  }
 
   const document = new Document({
     creator: 'SpecHub',

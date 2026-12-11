@@ -30,6 +30,7 @@ public class ImportExportRecord {
 	private ImportExportDirection direction;
 	@Enumerated(EnumType.STRING)
 	private FileFormat format;
+	private String fileName;
 	private Boolean isApprovedVersion;
 	private Instant createdAt;
 }

@@ -60,7 +60,6 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react'
-import DocxFileActions from './docx/DocxFileActions'
 
 const blockTypes = {
   paragraph: 'Normal',
@@ -119,10 +118,11 @@ function Divider() {
 const selectClassName = 'h-8 shrink-0 rounded-md border border-black/10 bg-white px-2 text-xs text-[#3d3b40] outline-none focus:border-[#547462]'
 
 type ToolbarPluginProps = {
-  documentTitle: string
+  /** Shown at the end of the toolbar, for example file actions. */
+  actions?: ReactNode
 }
 
-function ToolbarPlugin({ documentTitle }: ToolbarPluginProps) {
+function ToolbarPlugin({ actions }: ToolbarPluginProps) {
   const [editor] = useLexicalComposerContext()
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
@@ -428,7 +428,7 @@ function ToolbarPlugin({ documentTitle }: ToolbarPluginProps) {
       >
         <Minus aria-hidden="true" size={16} />
       </ToolbarButton>
-      <DocxFileActions fileName={documentTitle} />
+      {actions}
     </div>
   )
 }

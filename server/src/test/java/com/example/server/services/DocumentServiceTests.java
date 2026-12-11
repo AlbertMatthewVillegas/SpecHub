@@ -20,6 +20,11 @@ import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
 import com.example.server.entities.DocumentRoleAssignment;
 import com.example.server.repositories.BranchRepository;
+import com.example.server.repositories.CommentRepository;
+import com.example.server.repositories.DocumentBlockRepository;
+import com.example.server.repositories.DraftSnapshotRepository;
+import com.example.server.repositories.ImportExportRecordRepository;
+import com.example.server.repositories.UserRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
@@ -50,13 +55,28 @@ class DocumentServiceTests {
 	private DocumentRoleAssignmentRepository roleAssignments;
 	@Mock
 	private ComplianceService complianceService;
+	@Mock
+	private DocumentBlockRepository blocks;
+	@Mock
+	private CommentRepository comments;
+	@Mock
+	private DraftSnapshotRepository drafts;
+	@Mock
+	private ImportExportRecordRepository importExportRecords;
+	@Mock
+	private UserRepository users;
+	@Mock
+	private AccessService accessService;
+	@Mock
+	private VersionControlService versionControl;
 
 	private DocumentService service;
 
 	@BeforeEach
 	void setUp() {
 		service = new DocumentService(
-				documents, branches, commits, groups, memberships, roleAssignments, complianceService);
+				documents, branches, commits, groups, memberships, roleAssignments, complianceService,
+				blocks, comments, drafts, importExportRecords, users, accessService, versionControl);
 	}
 
 	@Test

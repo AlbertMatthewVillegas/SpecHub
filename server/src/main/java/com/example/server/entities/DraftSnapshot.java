@@ -22,6 +22,9 @@ public class DraftSnapshot {
 	private UUID documentId;
 	private UUID branchId;
 	private UUID userId;
+	/** The branch head the draft was edited from; a draft is stale once the branch moves past it. */
+	private UUID baseCommitId;
+	/** Serialized editor state (UTF-8 JSON). Named for the planned Yjs co-editing state. */
 	@Lob
 	private byte[] yjsState;
 	private Instant savedAt;

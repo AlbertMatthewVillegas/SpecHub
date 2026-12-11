@@ -1,6 +1,10 @@
 package com.example.server.services;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,6 +49,16 @@ public class VersionControlService {
 	/** FR-2.1 (Must): Save document state as a commit. */
 	@Transactional
 	public CommitResponse createCommit(UUID actorId, CreateCommitRequest request) {
+		return createCommit(actorId, request, null);
+	}
+
+	/**
+	 * Saves a new commit on the branch. With {@code replacementBlocks} null the commit keeps the parent's
+	 * content; otherwise those blocks, in order, become the commit's content. Their ids and commit id are
+	 * assigned here, and the commit's content hash is derived from the blocks' hashes.
+	 */
+	@Transactional
+	public CommitResponse createCommit(UUID actorId, CreateCommitRequest request, List<DocumentBlock> replacementBlocks) {
 		if (actorId == null) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
 		}
@@ -78,18 +92,32 @@ public class VersionControlService {
 		commit.setRationale(rationale);
 		commit.setRestore(false);
 		commit.setApproved(false);
-		commit.setContentHash(parent.getContentHash());
+		commit.setContentHash(replacementBlocks == null
+				? parent.getContentHash()
+				: computeContentHash(replacementBlocks));
 		commit.setCreatedAt(now);
 		commits.save(commit);
 
-		List<DocumentBlock> parentBlocks = blocks.findAllByCommitIdOrderByPositionAsc(parent.getId());
-		Map<UUID, UUID> blockIds = parentBlocks.stream()
-				.collect(Collectors.toMap(DocumentBlock::getId, ignored -> UUID.randomUUID()));
-		List<DocumentBlock> copiedBlocks = parentBlocks.stream()
-				.map(block -> copyBlock(block, commit.getId(), blockIds))
-				.toList();
-		if (!copiedBlocks.isEmpty()) {
-			blocks.saveAll(copiedBlocks);
+		List<DocumentBlock> commitBlocks;
+		if (replacementBlocks == null) {
+			List<DocumentBlock> parentBlocks = blocks.findAllByCommitIdOrderByPositionAsc(parent.getId());
+			Map<UUID, UUID> blockIds = parentBlocks.stream()
+					.collect(Collectors.toMap(DocumentBlock::getId, ignored -> UUID.randomUUID()));
+			commitBlocks = parentBlocks.stream()
+					.map(block -> copyBlock(block, commit.getId(), blockIds))
+					.toList();
+		} else {
+			for (int position = 0; position < replacementBlocks.size(); position++) {
+				DocumentBlock block = replacementBlocks.get(position);
+				block.setId(UUID.randomUUID());
+				block.setCommitId(commit.getId());
+				block.setParentBlockId(null);
+				block.setPosition(position);
+			}
+			commitBlocks = replacementBlocks;
+		}
+		if (!commitBlocks.isEmpty()) {
+			blocks.saveAll(commitBlocks);
 		}
 		branch.setHeadCommitId(commit.getId());
 		branches.save(branch);
@@ -97,6 +125,24 @@ public class VersionControlService {
 		complianceService.runChecksOnCommit(actorId, commit.getId());
 		complianceService.runChecksForChangeRequestsOnBranch(actorId, branch.getId());
 		return CommitResponse.from(commit);
+	}
+
+	/** SHA-256 over the blocks' own hashes, in order; an empty document hashes like the empty string. */
+	static String computeContentHash(List<DocumentBlock> contentBlocks) {
+		StringBuilder joined = new StringBuilder();
+		for (DocumentBlock block : contentBlocks) {
+			joined.append(block.getContentHash() == null ? "" : block.getContentHash()).append('\n');
+		}
+		return sha256(joined.toString());
+	}
+
+	public static String sha256(String value) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		} catch (NoSuchAlgorithmException exception) {
+			throw new IllegalStateException("SHA-256 is not available", exception);
+		}
 	}
 
 	private static DocumentBlock copyBlock(DocumentBlock source, UUID commitId, Map<UUID, UUID> blockIds) {

@@ -1,3 +1,4 @@
+import type { DocumentBlockType, UUID } from '../entities/common'
 import authService from './authservice'
 
 export interface DocumentSummary {
@@ -7,6 +8,94 @@ export interface DocumentSummary {
   description: string
   createdAt: string
   updatedAt: string
+}
+
+/** One block of editor content, in document order (FR-1.1). */
+export interface DocumentBlockInput {
+  type: DocumentBlockType
+  text: string
+  clauseNumber: string | null
+  depth: number | null
+  /** The editor's serialized node for the block, so the editor can rebuild it exactly. */
+  editor: Record<string, unknown> | null
+}
+
+export interface DocumentBlockItem extends DocumentBlockInput {
+  id: UUID
+  position: number
+}
+
+export interface DocumentContent {
+  document: DocumentSummary & { defaultBranchId: UUID }
+  branchId: UUID
+  branchName: string
+  headCommitId: UUID | null
+  approvedCommitId: UUID | null
+  isApprovedVersion: boolean
+  blocks: DocumentBlockItem[]
+}
+
+export interface DocumentComment {
+  id: UUID
+  documentId: UUID
+  commitId: UUID | null
+  blockId: UUID | null
+  anchorStart: number | null
+  anchorEnd: number | null
+  anchorText: string | null
+  parentCommentId: UUID | null
+  authorId: UUID
+  authorName: string | null
+  body: string
+  resolved: boolean
+  resolvedById: UUID | null
+  resolvedAt: string | null
+  createdAt: string
+}
+
+export interface CreateCommentInput {
+  commitId: UUID | null
+  blockId: UUID | null
+  anchorStart: number | null
+  anchorEnd: number | null
+  anchorText: string | null
+  body: string
+}
+
+export interface DocumentDraft {
+  id: UUID
+  documentId: UUID
+  branchId: UUID
+  baseCommitId: UUID | null
+  /** The branch has moved past the version the draft was edited from. */
+  isStale: boolean
+  state: string | null
+  savedAt: string
+}
+
+export type DocumentImportFormat = 'DOCX' | 'MARKDOWN'
+export type DocumentExportFormat = 'DOCX' | 'PDF' | 'MARKDOWN'
+
+export interface ImportExportRecordItem {
+  id: UUID
+  documentId: UUID
+  commitId: UUID | null
+  userId: UUID
+  direction: 'IMPORT' | 'EXPORT'
+  format: DocumentImportFormat | DocumentExportFormat
+  fileName: string | null
+  isApprovedVersion: boolean
+  createdAt: string
+}
+
+export interface DocumentExport {
+  record: ImportExportRecordItem
+  /** Set when the exported version is not the approved version (FR-2.7). */
+  warning: string | null
+  fileName: string
+  contentType: string
+  /** Base64 file content; null for DOCX, which the editor renders. */
+  content: string | null
 }
 
 export interface CreateDocumentInput {
@@ -33,14 +122,50 @@ function isDocumentSummary(value: unknown): value is DocumentSummary {
     && typeof value.updatedAt === 'string'
 }
 
+const errorMessages: Record<string, Partial<Record<number, string>>> = {
+  'create document': { 400: 'Please provide a valid document title and description.' },
+  'save document': {
+    400: 'This version could not be saved. Check the change description and try again.',
+    409: 'Someone saved a newer version of this document. Your changes are kept as a draft; reload to see the latest version.',
+  },
+  'import document': {
+    400: 'This file could not be imported.',
+    409: 'Someone saved a newer version of this document. Reload before importing.',
+  },
+  'renumber clauses': {
+    409: 'Someone saved a newer version of this document. Reload before renumbering.',
+  },
+  'add comment': { 400: 'The comment could not be added. Check its text and try again.' },
+  'reply to comment': { 400: 'The reply could not be added. Check its text and try again.' },
+  'autosave draft': { 400: 'Your draft could not be autosaved.' },
+}
+
 function getRequestError(status: number, action: string) {
   if (status === 401) {
     return 'Your session has expired. Please log in again.'
   }
-  if (status === 400) {
-    return 'Please provide a valid document title and description.'
+  const specific = errorMessages[action]?.[status]
+  if (specific) {
+    return specific
+  }
+  if (status === 403) {
+    return `You do not have permission to ${action}.`
+  }
+  if (status === 404) {
+    return 'This document could not be found.'
   }
   return `Unable to ${action}. Please try again.`
+}
+
+/** A failed request, with the HTTP status so callers can react to conflicts. */
+export class DocumentRequestError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'DocumentRequestError'
+    this.status = status
+  }
 }
 
 async function requestDocuments(path: string, action: string, init?: RequestInit): Promise<Response> {
@@ -58,9 +183,101 @@ async function requestDocuments(path: string, action: string, init?: RequestInit
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new Error(getRequestError(response.status, action))
+    throw new DocumentRequestError(response.status, getRequestError(response.status, action))
   }
   return response
+}
+
+function jsonRequest(method: string, body?: unknown): RequestInit {
+  return body === undefined
+    ? { method }
+    : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const blockTypes = new Set(['HEADING', 'CLAUSE', 'PARAGRAPH', 'TABLE'])
+
+function isBlock(value: unknown): value is DocumentBlockItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.type === 'string'
+    && blockTypes.has(value.type)
+    && typeof value.position === 'number'
+    && typeof value.text === 'string'
+    && (value.clauseNumber === null || typeof value.clauseNumber === 'string')
+    && (value.depth === null || typeof value.depth === 'number')
+    && (value.editor === null || isRecord(value.editor))
+}
+
+function isContent(value: unknown): value is DocumentContent {
+  return isRecord(value)
+    && isDocumentSummary(value.document)
+    && typeof value.branchId === 'string'
+    && typeof value.branchName === 'string'
+    && (value.headCommitId === null || typeof value.headCommitId === 'string')
+    && (value.approvedCommitId === null || typeof value.approvedCommitId === 'string')
+    && typeof value.isApprovedVersion === 'boolean'
+    && Array.isArray(value.blocks)
+    && value.blocks.every(isBlock)
+}
+
+function isComment(value: unknown): value is DocumentComment {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.documentId === 'string'
+    && (value.parentCommentId === null || typeof value.parentCommentId === 'string')
+    && (value.blockId === null || typeof value.blockId === 'string')
+    && (value.anchorStart === null || typeof value.anchorStart === 'number')
+    && (value.anchorEnd === null || typeof value.anchorEnd === 'number')
+    && (value.anchorText === null || typeof value.anchorText === 'string')
+    && typeof value.authorId === 'string'
+    && (value.authorName === null || typeof value.authorName === 'string')
+    && typeof value.body === 'string'
+    && typeof value.resolved === 'boolean'
+    && typeof value.createdAt === 'string'
+}
+
+function isDraft(value: unknown): value is DocumentDraft {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.branchId === 'string'
+    && (value.baseCommitId === null || typeof value.baseCommitId === 'string')
+    && typeof value.isStale === 'boolean'
+    && (value.state === null || typeof value.state === 'string')
+    && typeof value.savedAt === 'string'
+}
+
+function isRecordItem(value: unknown): value is ImportExportRecordItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && (value.direction === 'IMPORT' || value.direction === 'EXPORT')
+    && typeof value.format === 'string'
+    && typeof value.isApprovedVersion === 'boolean'
+}
+
+function isExport(value: unknown): value is DocumentExport {
+  return isRecord(value)
+    && isRecordItem(value.record)
+    && (value.warning === null || typeof value.warning === 'string')
+    && typeof value.fileName === 'string'
+    && typeof value.contentType === 'string'
+    && (value.content === null || typeof value.content === 'string')
+}
+
+async function parse<T>(response: Response, guard: (value: unknown) => value is T): Promise<T> {
+  const result: unknown = await response.json()
+  if (!guard(result)) {
+    throw new Error('The server returned an invalid response.')
+  }
+  return result
+}
+
+function documentPath(documentId: UUID, path: string, branchId?: UUID | null) {
+  const query = branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''
+  return `/${encodeURIComponent(documentId)}${path}${query}`
 }
 
 async function parseDocumentResponse(response: Response): Promise<DocumentSummary> {
@@ -89,24 +306,94 @@ const documentService = {
     })
     return parseDocumentResponse(response)
   },
-  /** FR-1.1 (Must): Update document blocks. */
-  updateDocumentBlocks: (): void => undefined,
-  /** FR-1.1 (Must): Renumber document clauses. */
-  renumberClauses: (): void => undefined,
+  /** FR-1.1 (Must): Get a branch's current content; the default branch when none is given. */
+  async getDocumentContent(documentId: UUID, branchId?: UUID | null): Promise<DocumentContent> {
+    const response = await requestDocuments(documentPath(documentId, '/content', branchId), 'load document')
+    return parse(response, isContent)
+  },
+  /** FR-1.1 (Must): Update document blocks. Saves them as a new version (commit) on the branch. */
+  async updateDocumentBlocks(documentId: UUID, input: {
+    branchId: UUID
+    baseCommitId: UUID | null
+    rationale: string
+    blocks: DocumentBlockInput[]
+  }): Promise<DocumentContent> {
+    const response = await requestDocuments(
+      documentPath(documentId, '/blocks'), 'save document', jsonRequest('PUT', input))
+    return parse(response, isContent)
+  },
+  /** FR-1.1 (Must): Renumber typed clause numbers on the branch's saved version, as a new version. */
+  async renumberClauses(documentId: UUID, input: { branchId: UUID, baseCommitId: UUID | null }) {
+    const response = await requestDocuments(
+      documentPath(documentId, '/clauses/renumber'), 'renumber clauses', jsonRequest('POST', input))
+    return parse(response, (value): value is { changed: boolean, content: DocumentContent } => isRecord(value)
+      && typeof value.changed === 'boolean'
+      && isContent(value.content))
+  },
+  /** FR-1.3 (Should): List comments and replies, oldest first. */
+  async getComments(documentId: UUID): Promise<DocumentComment[]> {
+    const response = await requestDocuments(documentPath(documentId, '/comments'), 'load comments')
+    return parse(response, (value): value is DocumentComment[] => Array.isArray(value) && value.every(isComment))
+  },
   /** FR-1.3 (Should): Add a comment anchored to text. */
-  addComment: (): void => undefined,
+  async addComment(documentId: UUID, input: CreateCommentInput): Promise<DocumentComment> {
+    const response = await requestDocuments(
+      documentPath(documentId, '/comments'), 'add comment', jsonRequest('POST', input))
+    return parse(response, isComment)
+  },
   /** FR-1.3 (Should): Reply to a comment. */
-  replyToComment: (): void => undefined,
-  /** FR-1.3 (Should): Resolve a comment. */
-  resolveComment: (): void => undefined,
+  async replyToComment(documentId: UUID, commentId: UUID, body: string): Promise<DocumentComment> {
+    const response = await requestDocuments(
+      documentPath(documentId, `/comments/${encodeURIComponent(commentId)}/replies`),
+      'reply to comment',
+      jsonRequest('POST', { body }))
+    return parse(response, isComment)
+  },
+  /** FR-1.3 (Should): Resolve a comment thread, or reopen it. */
+  async resolveComment(documentId: UUID, commentId: UUID, resolved = true): Promise<DocumentComment> {
+    const response = await requestDocuments(
+      documentPath(documentId, `/comments/${encodeURIComponent(commentId)}/resolve`),
+      resolved ? 'resolve comment' : 'reopen comment',
+      jsonRequest('POST', { resolved }))
+    return parse(response, isComment)
+  },
   /** FR-1.4 (Must): Autosave a draft. */
-  autosaveDraft: (): void => undefined,
-  /** FR-1.4 (Must): Recover an unsaved draft. */
-  recoverUnsavedDraft: (): void => undefined,
-  /** FR-1.5 (Should): Import a DOCX or Markdown document. */
-  importDocument: (): void => undefined,
-  /** FR-1.6 (Must): Export a document. */
-  exportDocument: (): void => undefined,
+  async autosaveDraft(documentId: UUID, input: { branchId: UUID, baseCommitId: UUID | null, state: string }) {
+    const response = await requestDocuments(
+      documentPath(documentId, '/drafts'), 'autosave draft', jsonRequest('PUT', input))
+    return parse(response, isDraft)
+  },
+  /** FR-1.4 (Must): Recover an unsaved draft. Null when there is none. */
+  async recoverUnsavedDraft(documentId: UUID, branchId: UUID): Promise<DocumentDraft | null> {
+    const response = await requestDocuments(documentPath(documentId, '/drafts', branchId), 'recover draft')
+    if (response.status === 204) {
+      return null
+    }
+    return parse(response, isDraft)
+  },
+  /** FR-1.4 (Must): Discard the unsaved draft. */
+  async discardDraft(documentId: UUID, branchId: UUID): Promise<void> {
+    await requestDocuments(documentPath(documentId, '/drafts', branchId), 'discard draft', jsonRequest('DELETE'))
+  },
+  /** FR-1.5 (Should): Import a DOCX or Markdown document, saved as a new version. */
+  async importDocument(documentId: UUID, input: {
+    branchId: UUID
+    baseCommitId: UUID | null
+    format: DocumentImportFormat
+    fileName: string
+    blocks: DocumentBlockInput[]
+  }): Promise<{ content: DocumentContent, record: ImportExportRecordItem }> {
+    const response = await requestDocuments(
+      documentPath(documentId, '/import'), 'import document', jsonRequest('POST', input))
+    return parse(response, (value): value is { content: DocumentContent, record: ImportExportRecordItem } =>
+      isRecord(value) && isContent(value.content) && isRecordItem(value.record))
+  },
+  /** FR-1.6 (Must), FR-2.7 (Should): Export a saved version; carries a warning unless it is the approved one. */
+  async exportDocument(documentId: UUID, format: DocumentExportFormat, commitId: UUID | null): Promise<DocumentExport> {
+    const response = await requestDocuments(
+      documentPath(documentId, '/export'), 'export document', jsonRequest('POST', { format, commitId }))
+    return parse(response, isExport)
+  },
 }
 
 export default documentService

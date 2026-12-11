@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import { AutoFocusPlugin } from '@lexical/react/LexicalAutoFocusPlugin'
 import { AutoLinkPlugin, createLinkMatcherWithRegExp } from '@lexical/react/LexicalAutoLinkPlugin'
 import { CheckListPlugin } from '@lexical/react/LexicalCheckListPlugin'
@@ -47,13 +47,15 @@ function validateUrl(url: string) {
 
 type DocxEditorProps = {
   documentId: string
-  documentTitle: string
-  onChange?: (editorState: EditorState) => void
+  /** Called for content changes, with the update's tags so loads can be told apart from edits. */
+  onChange?: (editorState: EditorState, tags: Set<string>) => void
+  /** Shown at the end of the toolbar. */
+  toolbarActions?: ReactNode
   /** Receives the Lexical editor so parts of the page outside the editor can read or select content. */
   editorRef?: RefObject<LexicalEditor | null>
 }
 
-function DocxEditor({ documentId, documentTitle, onChange, editorRef }: DocxEditorProps) {
+function DocxEditor({ documentId, onChange, toolbarActions, editorRef }: DocxEditorProps) {
   const [wordCount, setWordCount] = useState(0)
 
   const initialConfig: InitialConfigType = {
@@ -78,18 +80,18 @@ function DocxEditor({ documentId, documentTitle, onChange, editorRef }: DocxEdit
     },
   }
 
-  function handleChange(editorState: EditorState) {
+  function handleChange(editorState: EditorState, _editor: LexicalEditor, tags: Set<string>) {
     editorState.read(() => {
       const text = $getRoot().getTextContent().trim()
       setWordCount(text ? text.split(/\s+/).length : 0)
     })
-    onChange?.(editorState)
+    onChange?.(editorState, tags)
   }
 
   return (
     <LexicalComposer initialConfig={initialConfig} key={documentId}>
       <div className="flex h-full min-h-0 flex-col">
-        <ToolbarPlugin documentTitle={documentTitle} />
+        <ToolbarPlugin actions={toolbarActions} />
         <div className="flex-1 overflow-y-auto bg-[#eceae6] px-4 py-8">
           <div className="docx-page">
             <RichTextPlugin

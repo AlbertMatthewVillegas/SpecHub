@@ -3,6 +3,7 @@ package com.example.server.entities;
 import java.time.Instant;
 import java.util.UUID;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -23,10 +24,15 @@ public class Comment {
 	private UUID blockId;
 	private Integer anchorStart;
 	private Integer anchorEnd;
+	/** The text the comment was anchored to, kept so the anchor can be found again after edits. */
+	@Column(length = 1000)
+	private String anchorText;
 	private UUID parentCommentId;
 	private UUID authorId;
+	@Column(length = 4000)
 	private String body;
 	private boolean isResolved;
 	private UUID resolvedById;
+	private Instant resolvedAt;
 	private Instant createdAt;
 }

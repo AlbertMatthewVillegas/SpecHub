@@ -54,15 +54,16 @@ This document maps the services in SpecHub to the functional requirements in the
 |---|---|---|---|
 | Implemented | `createDocument(ownerId, request)` | FR-1.1 | Validates document metadata and transactionally creates the document, its default `main` branch, and initial empty commit. The authenticated API returns the created document. |
 | Implemented | `getDocuments(userId)` | FR-1.1 | Lists documents owned by the authenticated user and documents available through their group memberships, newest updated first. |
-| Not implemented | `updateDocumentBlocks()` | FR-1.1 | Empty server placeholder. The client word editor (see **Word editor (client)**) edits content in the browser, but nothing is saved to the server. |
-| Not implemented | `renumberClauses()` | FR-1.1 | Empty server and client placeholder. |
-| Not implemented | `addComment()` | FR-1.3 | Empty server and client placeholder; `Comment` entity exists. |
-| Not implemented | `replyToComment()` | FR-1.3 | Empty server and client placeholder. |
-| Not implemented | `resolveComment()` | FR-1.3 | Empty server and client placeholder. |
-| Not implemented | `autosaveDraft()` | FR-1.4 | Empty placeholder; `DraftSnapshot` entity exists but no behavior is implemented. |
-| Not implemented | `recoverUnsavedDraft()` | FR-1.4 | Empty placeholder. |
-| Partial | `importDocument()` | FR-1.5 | The word editor imports DOCX in the browser (mammoth → Lexical). The server method is still an empty placeholder: no `ImportExportRecord` is written, and Markdown import is not supported. |
-| Partial | `exportDocument()` | FR-1.6 | The word editor exports DOCX in the browser (`docx` library), keeping headings, lists, tables, links, and text formatting. The server method is still an empty placeholder: no `ImportExportRecord` is written, and PDF and Markdown export are not supported. |
+| Implemented | `getDocumentContent(actorId, documentId, branchId)` | FR-1.1 | Returns a branch's head version (default branch when none is given) with its blocks, and whether it is the approved version. Requires `VIEW`. |
+| Implemented | `updateDocumentBlocks(actorId, documentId, request)` | FR-1.1 | Saves the editor's blocks as a new commit through `VersionControlService.createCommit()`, so history is never edited and compliance checks run. Each block stores its text, depth and serialized editor node. Refuses with 409 when the branch has moved past `baseCommitId`. Clears the user's draft. Requires `EDIT` and `COMMIT`. |
+| Implemented | `renumberClauses(actorId, documentId, request)` | FR-1.1 | Renumbers typed clause numbers ("3.2 ...") on the branch head in sequence by depth and commits the result; no commit when already in sequence. The editor's **Renumber clauses** button applies the same rule in the editor. Clauses in numbered lists are numbered by the list. |
+| Implemented | `getComments()`, `addComment()` | FR-1.3 | Comment threads anchored to a block of a version, with character offsets and the commented text so the anchor can be found again after edits. Requires `COMMENT` (listing requires `VIEW`). |
+| Implemented | `replyToComment()` | FR-1.3 | Replies join the thread's root comment. |
+| Implemented | `resolveComment()` | FR-1.3 | Resolves or reopens a thread, recording who resolved it and when. Replies cannot be resolved on their own. |
+| Implemented | `autosaveDraft()` | FR-1.4 | Keeps one `DraftSnapshot` per user and branch: the serialized editor state and the version it was edited from. The editor autosaves 1.5 s after each change, to the server and to browser storage, so work survives a lost connection. Requires `EDIT`. |
+| Implemented | `recoverUnsavedDraft()`, `discardDraft()` | FR-1.4 | On opening a document, the newer of the server and local drafts is offered for restore when it differs from the saved version, with a warning if it was made on an older version. |
+| Implemented | `importDocument()` | FR-1.5 | The editor converts DOCX (mammoth) or Markdown (including GitHub tables) into blocks; the server commits them as a new version and writes an `IMPORT` `ImportExportRecord`. |
+| Implemented | `exportDocument()` | FR-1.6, FR-2.7 | Exports a saved version and writes an `EXPORT` `ImportExportRecord` noting whether it is the approved version. The server renders PDF (PDFBox) and Markdown; DOCX is rendered in the browser. Exports of anything but the approved version carry a warning in the response and in the file. |
 
 ## Word editor (client)
 
@@ -70,8 +71,9 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Partial | Rich-text editing | FR-1.1 | Lexical editor with headings, numbered and bulleted lists, check lists, tables (with cell merge), links, quotes, code blocks, horizontal rules, fonts, colours, alignment, and indentation. Content is held only in the browser and is lost on reload, because `updateDocumentBlocks()` and `autosaveDraft()` are not implemented. Clauses are not numbered automatically outside numbered lists. |
-| Partial | DOCX import and export | FR-1.5, FR-1.6 | See `importDocument()` and `exportDocument()` above. |
+| Implemented | Rich-text editing | FR-1.1, FR-1.4 | Lexical editor with headings, numbered and bulleted lists, check lists, tables (with cell merge), links, quotes, code blocks, horizontal rules, fonts, colours, alignment, and indentation. Loads the default branch's saved version, autosaves drafts, offers recovery, and saves versions with a required change description (**Save version**). Shows whether the loaded version is the approved one. |
+| Implemented | Comments | FR-1.3 | **Comment** on selected text, a comments panel with open and resolved threads, replies, resolve and reopen, and **Show in document**. |
+| Implemented | Import and export | FR-1.5, FR-1.6, FR-2.7 | Import DOCX or Markdown as a new version; export the saved version as Word, PDF or Markdown. See `importDocument()` and `exportDocument()` above. |
 | Implemented | Check compliance | FR-5.5, FR-5.7 | Sends the current draft to `ComplianceService.checkDraft()` and shows the results in a side panel: gating pass/fail summary, failures first, flagged text with context, and **Show in document**, which selects and highlights the failing text. The panel warns when the document has changed since the check. |
 
 ## CollaborationService
