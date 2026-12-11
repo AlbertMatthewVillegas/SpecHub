@@ -1,6 +1,9 @@
+import { Link } from 'react-router'
 import type { DocumentSummary } from '../../services/documentService'
 import DocumentOptionsButton from './DocumentOptionsButton'
 import DocumentDescription from './DocumentDescription'
+import ComplianceManagementButton from '../compliance/ComplianceManagementButton'
+import useComplianceManagementAccess from '../compliance/useComplianceManagementAccess'
 
 type DocumentListProps = {
   documents: DocumentSummary[]
@@ -8,26 +11,47 @@ type DocumentListProps = {
 }
 
 function DocumentList({ documents, userId }: DocumentListProps) {
+  const complianceAccess = useComplianceManagementAccess()
+  const managedDocumentIds = new Set(complianceAccess.documents.map((document) => document.id))
+
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {documents.map((document) => (
-        <li className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)]" key={document.id}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="font-display text-lg font-semibold">{document.title}</h3>
-              {document.ownerId !== userId && (
-                <p className="mt-1 text-xs font-semibold text-[#547462]">Shared with you</p>
-              )}
+    <>
+      {complianceAccess.error && (
+        <p className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          {complianceAccess.error}
+        </p>
+      )}
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {documents.map((document) => (
+          <li className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)]" key={document.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold">{document.title}</h3>
+                {document.ownerId !== userId && (
+                  <p className="mt-1 text-xs font-semibold text-[#547462]">Shared with you</p>
+                )}
+              </div>
+              <DocumentOptionsButton documentId={document.id} />
             </div>
-            <DocumentOptionsButton documentId={document.id} />
-          </div>
-          <DocumentDescription description={document.description} />
-          <p className="mt-5 text-xs text-[#8d8990]">
-            Created {new Date(document.createdAt).toLocaleDateString()}
-          </p>
-        </li>
-      ))}
-    </ul>
+            <DocumentDescription description={document.description} />
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-[#8d8990]">Created {new Date(document.createdAt).toLocaleDateString()}</p>
+              <Link
+                className="text-xs font-semibold text-[#547462] hover:underline"
+                to={`/compliance/${encodeURIComponent(document.id)}/checks`}
+              >
+                Compliance results
+              </Link>
+            </div>
+            {!complianceAccess.isLoading && managedDocumentIds.has(document.id) && (
+              <div className="mt-3 border-t border-black/5 pt-3">
+                <ComplianceManagementButton documentId={document.id} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 

@@ -1,9 +1,17 @@
 package com.example.server.controllers;
 
+import java.util.UUID;
+
+import com.example.server.change_requests.dto.ChangeRequestResponse;
+import com.example.server.change_requests.dto.CreateChangeRequestRequest;
 import com.example.server.services.ChangeRequestService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,8 +24,11 @@ public class ChangeRequestController {
 	}
 
 	@PostMapping
-	public void createChangeRequest() {
-		changeRequestService.createChangeRequest();
+	@ResponseStatus(HttpStatus.CREATED)
+	public ChangeRequestResponse createChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody CreateChangeRequestRequest request) {
+		return changeRequestService.createChangeRequest(actorId, request);
 	}
 
 	@PostMapping("/conflicts/detect")

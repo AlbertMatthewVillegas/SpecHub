@@ -34,13 +34,15 @@ function Home() {
               A home for the documents you’re ready to bring to life.
             </p>
           </div>
-          <Link
-            className="inline-flex items-center gap-2 rounded-lg bg-[#26443c] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3831]"
-            to="/documents/new"
-          >
-            <span aria-hidden="true">＋</span>
-            Create new document
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              className="inline-flex items-center gap-2 rounded-lg bg-[#26443c] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3831]"
+              to="/documents/new"
+            >
+              <span aria-hidden="true">＋</span>
+              Create new document
+            </Link>
+          </div>
         </div>
 
         <HomeDocumentsSection documents={documents} userId={user.id} loadError={loadError} isLoading={isLoading} />

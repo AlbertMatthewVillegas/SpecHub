@@ -1,6 +1,12 @@
 package com.example.server.controllers;
 
+import java.util.UUID;
+
+import com.example.server.versioncontrol.dto.CommitResponse;
+import com.example.server.versioncontrol.dto.CreateCommitRequest;
 import com.example.server.services.VersionControlService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,8 +24,10 @@ public class VersionControlController {
 	}
 
 	@PostMapping("/commits")
-	public void createCommit() {
-		versionControlService.createCommit();
+	public CommitResponse createCommit(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody CreateCommitRequest request) {
+		return versionControlService.createCommit(actorId, request);
 	}
 
 	@PostMapping("/branches")

@@ -3,6 +3,7 @@ package com.example.server.services;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,6 +23,7 @@ import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
+import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -196,6 +198,94 @@ public class AccessService {
 		return result;
 	}
 
+	@Transactional(readOnly = true)
+	public List<DocumentResponse> getComplianceManagedDocuments(UUID actorId) {
+		requireAuthenticated(actorId);
+		List<Role> managerRoles = List.of(Role.COMPLIANCE_OFFICER, Role.ADMINISTRATOR);
+		Set<UUID> documentIds = documents.findAllByOwnerIdOrderByUpdatedAtDesc(actorId)
+				.stream()
+				.map(Document::getId)
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+		roleAssignments.findAllByUserIdAndRoleIn(actorId, managerRoles)
+				.stream()
+				.map(DocumentRoleAssignment::getDocumentId)
+				.forEach(documentIds::add);
+
+		List<UUID> groupIds = memberships.findAllByUserIdOrderByAddedAtAsc(actorId)
+				.stream()
+				.map(GroupMembership::getGroupId)
+				.distinct()
+				.toList();
+		if (!groupIds.isEmpty()) {
+			roleAssignments.findAllByGroupIdInAndRoleIn(groupIds, managerRoles)
+					.stream()
+					.map(DocumentRoleAssignment::getDocumentId)
+					.forEach(documentIds::add);
+		}
+
+		return documents.findAllById(documentIds).stream()
+				.sorted(Comparator.comparing(
+						Document::getUpdatedAt,
+						Comparator.nullsLast(Comparator.reverseOrder())))
+				.map(DocumentResponse::from)
+				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public DocumentResponse getComplianceManagedDocument(UUID actorId, UUID documentId) {
+		requireComplianceManager(actorId, documentId);
+		return documents.findById(documentId)
+				.map(DocumentResponse::from)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+	}
+
+	@Transactional(readOnly = true)
+	public void requireComplianceManager(UUID actorId, UUID documentId) {
+		requireDocumentAccess(actorId, documentId);
+		if (documents.existsByIdAndOwnerId(documentId, actorId)) {
+			return;
+		}
+
+		List<DocumentRoleAssignment> assignments = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId);
+		boolean hasDirectManagerRole = assignments.stream()
+				.anyMatch(assignment -> actorId.equals(assignment.getUserId())
+						&& isComplianceManagerRole(assignment.getRole()));
+		if (hasDirectManagerRole) {
+			return;
+		}
+
+		Set<UUID> groupIds = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
+				.stream()
+				.map(Group::getId)
+				.collect(Collectors.toSet());
+		boolean hasGroupManagerRole = assignments.stream()
+				.anyMatch(assignment -> assignment.getGroupId() != null
+						&& groupIds.contains(assignment.getGroupId())
+						&& isComplianceManagerRole(assignment.getRole())
+						&& memberships.existsByGroupIdAndUserId(assignment.getGroupId(), actorId));
+		if (!hasGroupManagerRole) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Compliance Officer or Administrator role required");
+		}
+	}
+
+	@Transactional(readOnly = true)
+	public void requireDocumentPermission(UUID actorId, UUID documentId, Permission requiredPermission) {
+		DocumentAccessUserResponse currentUser = getDocumentUsers(actorId, documentId).stream()
+				.filter(user -> user.userId().equals(actorId))
+				.findFirst()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required"));
+		if (!currentUser.permissions().contains(requiredPermission)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Document permission " + requiredPermission + " required");
+		}
+	}
+
+	@Transactional(readOnly = true)
+	public void requireDocumentAccess(UUID actorId, UUID documentId) {
+		requireDocumentAccessInternal(actorId, documentId);
+	}
+
 	@Transactional
 	public DocumentAccessUserResponse setDocumentUserRole(
 			UUID actorId,
@@ -304,7 +394,7 @@ public class AccessService {
 		return findDocumentGroup(documentId, groupId);
 	}
 
-	private void requireDocumentAccess(UUID userId, UUID documentId) {
+	private void requireDocumentAccessInternal(UUID userId, UUID documentId) {
 		requireAuthenticated(userId);
 		if (documentId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
@@ -323,6 +413,10 @@ public class AccessService {
 		if (!hasDirectRole && !isGroupMember) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required");
 		}
+	}
+
+	private static boolean isComplianceManagerRole(Role role) {
+		return role == Role.COMPLIANCE_OFFICER || role == Role.ADMINISTRATOR;
 	}
 
 	private void requireDocumentAdministrator(UUID userId, UUID documentId) {

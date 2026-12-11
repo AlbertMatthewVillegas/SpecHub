@@ -124,19 +124,19 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Not implemented | `createComplianceRule()` | FR-5.1 | Empty server and client placeholder. |
-| Not implemented | `updateComplianceRule()` | FR-5.1 | Empty server and client placeholder. |
-| Not implemented | `setRuleEnabled()` | FR-5.1 | Empty server and client placeholder. |
-| Not implemented | `evaluateRule()` | FR-5.2, FR-5.5 | Empty placeholder. |
-| Not implemented | `setRuleSeverity()` | FR-5.3 | Empty server and client placeholder. |
-| Not implemented | `runChecksOnCommit()` | FR-5.4 | Empty server and client placeholder. |
-| Not implemented | `runChecksOnChangeRequest()` | FR-5.4 | Empty server and client placeholder. |
-| Not implemented | `getCheckResults()` | FR-5.5 | Empty server and client placeholder. |
-| Not implemented | `getRuleVersionHistory()` | FR-5.6 | Empty server and client placeholder. |
-| Not implemented | `getRulesInForceAt()` | FR-5.6 | Empty placeholder. |
-| Not implemented | `rerunChecks()` | FR-5.7 | Empty server and client placeholder. |
+| Implemented | `createComplianceRule()` | FR-5.1 | Document-scoped rule creation with Compliance Officer/Administrator authorization and an initial immutable version. |
+| Implemented | `updateComplianceRule()` | FR-5.1 | Document-scoped rule edits create a new immutable version. |
+| Implemented | `setRuleEnabled()` | FR-5.1 | Enable/disable changes are recorded as new rule versions. |
+| Implemented | `evaluateRule()` | FR-5.2, FR-5.5 | Deterministic required-section, mandatory/banned-text, formatting, terminology, and readability evaluators report pass/fail and locations. |
+| Implemented | `setRuleSeverity()` | FR-5.3 | Gating/advisory severity is configured through rule creation/editing and versioned. |
+| Implemented | `runChecksOnCommit()` | FR-5.4 | New document and version-control commits run checks automatically; open change requests on the updated source branch are checked again. |
+| Implemented | `runChecksOnChangeRequest()` | FR-5.4 | Creating a change request runs checks against its source branch head. |
+| Implemented | `getCheckResults()` | FR-5.5 | Document users can view run history, result status, severity, location, and explanation. |
+| Implemented | `getRuleVersionHistory()` | FR-5.6 | Version history preserves rule name, description, type, configuration, severity, enabled state, actor, and timestamp. |
+| Implemented | `getRulesInForceAt()` | FR-5.6 | Returns enabled document rules as of the requested timestamp. |
+| Implemented | `rerunChecks()` | FR-5.7 | Document users can rerun a prior commit/change-request check on demand. |
 
-An `AI check` implementation is not present. Therefore AI-assisted advisory checks and human confirmation are not implemented.
+AI-assisted advisory checks and human confirmation are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed.
 
 ## MergeGateService
 

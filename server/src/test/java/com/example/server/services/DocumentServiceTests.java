@@ -18,9 +18,11 @@ import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
 import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
+import com.example.server.entities.DocumentRoleAssignment;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentRepository;
+import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.GroupMembershipRepository;
 import com.example.server.repositories.GroupRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,12 +46,17 @@ class DocumentServiceTests {
 	private GroupRepository groups;
 	@Mock
 	private GroupMembershipRepository memberships;
+	@Mock
+	private DocumentRoleAssignmentRepository roleAssignments;
+	@Mock
+	private ComplianceService complianceService;
 
 	private DocumentService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new DocumentService(documents, branches, commits, groups, memberships);
+		service = new DocumentService(
+				documents, branches, commits, groups, memberships, roleAssignments, complianceService);
 	}
 
 	@Test
@@ -93,6 +100,25 @@ class DocumentServiceTests {
 	}
 
 	@Test
+	void getDocumentsIncludesDirectlyAssignedDocuments() {
+		UUID userId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setDocumentId(documentId);
+		assignment.setUserId(userId);
+		Document sharedDocument = new Document();
+		sharedDocument.setId(documentId);
+		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of());
+		when(roleAssignments.findAllByUserId(userId)).thenReturn(List.of(assignment));
+		when(documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(documentId)))
+				.thenReturn(List.of(sharedDocument));
+
+		List<DocumentResponse> result = service.getDocuments(userId);
+
+		assertEquals(List.of(documentId), result.stream().map(DocumentResponse::id).toList());
+	}
+
+	@Test
 	void createDocumentCreatesOwnedDocumentWithDefaultBranchAndInitialCommit() {
 		UUID ownerId = UUID.randomUUID();
 		when(documents.save(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -124,6 +150,7 @@ class DocumentServiceTests {
 		assertEquals(List.of(), commit.getParentCommitIds());
 		assertNotNull(response.createdAt());
 		assertEquals(document.getId(), response.id());
+		verify(complianceService).runChecksOnCommit(ownerId, commit.getId());
 	}
 
 	@Test

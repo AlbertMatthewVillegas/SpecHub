@@ -1,26 +1,306 @@
+import type { CheckResultStatus, CheckTrigger, RuleSeverity, RuleType, UUID } from '../entities/common'
+import authService from './authservice'
+import type { DocumentSummary } from './documentService'
+
+export type SupportedRuleType = Exclude<RuleType, 'AI_ADVISORY'>
+
+export interface ComplianceRuleItem {
+  id: UUID
+  documentId: UUID
+  name: string
+  description: string
+  type: SupportedRuleType
+  severity: RuleSeverity
+  enabled: boolean
+  currentVersionId: UUID
+  versionNumber: number
+  config: Record<string, unknown>
+  createdById: UUID
+  createdAt: string
+}
+
+export interface ComplianceRuleVersionItem {
+  id: UUID
+  ruleId: UUID
+  versionNumber: number
+  name: string
+  description: string
+  type: SupportedRuleType
+  config: Record<string, unknown>
+  severity: RuleSeverity
+  enabled: boolean
+  changedById: UUID
+  changedAt: string
+}
+
+export interface ComplianceCheckResultItem {
+  id: UUID
+  ruleId: UUID
+  ruleVersionId: UUID
+  ruleName: string
+  ruleVersionNumber: number
+  status: CheckResultStatus
+  severity: RuleSeverity
+  blockId: UUID | null
+  locationStart: number | null
+  locationEnd: number | null
+  explanation: string
+}
+
+export interface ComplianceCheckRunItem {
+  id: UUID
+  documentId: UUID
+  commitId: UUID
+  changeRequestId: UUID | null
+  trigger: CheckTrigger
+  triggeredById: UUID | null
+  passedGating: boolean
+  startedAt: string
+  completedAt: string | null
+  results: ComplianceCheckResultItem[]
+}
+
+export interface ComplianceRuleInput {
+  name: string
+  description: string
+  type: SupportedRuleType
+  severity: RuleSeverity
+  config: Record<string, unknown>
+}
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isSupportedRuleType(value: unknown): value is SupportedRuleType {
+  return value === 'REQUIRED_SECTION'
+    || value === 'MANDATORY_TEXT'
+    || value === 'BANNED_TEXT'
+    || value === 'FORMATTING'
+    || value === 'TERMINOLOGY'
+    || value === 'READABILITY'
+}
+
+function isComplianceRule(value: unknown): value is ComplianceRuleItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.documentId === 'string'
+    && typeof value.name === 'string'
+    && typeof value.description === 'string'
+    && isSupportedRuleType(value.type)
+    && (value.severity === 'GATING' || value.severity === 'ADVISORY')
+    && typeof value.enabled === 'boolean'
+    && typeof value.currentVersionId === 'string'
+    && typeof value.versionNumber === 'number'
+    && isRecord(value.config)
+    && typeof value.createdById === 'string'
+    && typeof value.createdAt === 'string'
+}
+
+function isComplianceRuleVersion(value: unknown): value is ComplianceRuleVersionItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.ruleId === 'string'
+    && typeof value.versionNumber === 'number'
+    && typeof value.name === 'string'
+    && typeof value.description === 'string'
+    && isSupportedRuleType(value.type)
+    && isRecord(value.config)
+    && (value.severity === 'GATING' || value.severity === 'ADVISORY')
+    && typeof value.enabled === 'boolean'
+    && typeof value.changedById === 'string'
+    && typeof value.changedAt === 'string'
+}
+
+function isComplianceCheckResult(value: unknown): value is ComplianceCheckResultItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.ruleId === 'string'
+    && typeof value.ruleVersionId === 'string'
+    && typeof value.ruleName === 'string'
+    && typeof value.ruleVersionNumber === 'number'
+    && (value.status === 'PASS' || value.status === 'FAIL')
+    && (value.severity === 'GATING' || value.severity === 'ADVISORY')
+    && (value.blockId === null || typeof value.blockId === 'string')
+    && (value.locationStart === null || typeof value.locationStart === 'number')
+    && (value.locationEnd === null || typeof value.locationEnd === 'number')
+    && typeof value.explanation === 'string'
+}
+
+function isComplianceCheckRun(value: unknown): value is ComplianceCheckRunItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.documentId === 'string'
+    && typeof value.commitId === 'string'
+    && (value.changeRequestId === null || typeof value.changeRequestId === 'string')
+    && (value.trigger === 'COMMIT' || value.trigger === 'CHANGE_REQUEST' || value.trigger === 'MANUAL')
+    && (value.triggeredById === null || typeof value.triggeredById === 'string')
+    && typeof value.passedGating === 'boolean'
+    && typeof value.startedAt === 'string'
+    && (value.completedAt === null || typeof value.completedAt === 'string')
+    && Array.isArray(value.results)
+    && value.results.every(isComplianceCheckResult)
+}
+
+function isDocumentSummary(value: unknown): value is DocumentSummary {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.ownerId === 'string'
+    && typeof value.title === 'string'
+    && typeof value.description === 'string'
+    && typeof value.createdAt === 'string'
+    && typeof value.updatedAt === 'string'
+}
+
+function getErrorMessage(status: number, action: string) {
+  if (status === 400) {
+    return 'The compliance request is invalid. Check the rule details and try again.'
+  }
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+  if (status === 403) {
+    return 'You do not have permission to access this document or manage its compliance rules.'
+  }
+  if (status === 404) {
+    return 'The requested compliance item could not be found.'
+  }
+  return `Unable to ${action}. Please try again.`
+}
+
+async function getResponseErrorMessage(response: Response, action: string) {
+  const fallback = getErrorMessage(response.status, action)
+  if (response.status === 401) {
+    return fallback
+  }
+
+  try {
+    const body: unknown = await response.json()
+    if (isRecord(body)) {
+      if (typeof body.detail === 'string' && body.detail.length > 0) {
+        return body.detail
+      }
+      if (typeof body.message === 'string' && body.message.length > 0) {
+        return body.message
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
+    }
+  }
+  return fallback
+}
+
+async function requestCompliance(path: string, action: string, init?: RequestInit): Promise<Response> {
+  const token = authService.getAccessToken()
+  if (!token) {
+    authService.notifySessionExpired()
+    throw new Error('Your session has expired. Please log in again.')
+  }
+
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${apiBaseUrl}/api/compliance${path}`, { ...init, headers })
+  if (!response.ok) {
+    if (response.status === 401) {
+      authService.notifySessionExpired()
+    }
+    throw new Error(await getResponseErrorMessage(response, action))
+  }
+  return response
+}
+
+async function parseArray<T>(
+  response: Response,
+  isItem: (value: unknown) => value is T,
+  itemName: string,
+): Promise<T[]> {
+  const result: unknown = await response.json()
+  if (!Array.isArray(result) || !result.every(isItem)) {
+    throw new Error(`The server returned an invalid ${itemName} response.`)
+  }
+  return result
+}
+
 const complianceService = {
-  /** FR-5.1 (Must): Create a compliance rule. */
-  createComplianceRule: (): void => undefined,
-  /** FR-5.1 (Must): Update a compliance rule. */
-  updateComplianceRule: (): void => undefined,
-  /** FR-5.1 (Must): Enable or disable a compliance rule. */
-  setRuleEnabled: (): void => undefined,
-  /** FR-5.2 (Must): Evaluate a compliance rule. */
-  evaluateRule: (): void => undefined,
-  /** FR-5.3 (Must): Set rule severity. */
-  setRuleSeverity: (): void => undefined,
-  /** FR-5.4 (Must): Run checks on commit. */
-  runChecksOnCommit: (): void => undefined,
-  /** FR-5.4 (Must): Run checks on a change request. */
-  runChecksOnChangeRequest: (): void => undefined,
-  /** FR-5.5 (Must): Get compliance check results. */
-  getCheckResults: (): void => undefined,
-  /** FR-5.6 (Should): Get rule version history. */
-  getRuleVersionHistory: (): void => undefined,
-  /** FR-5.6 (Should): Get rules in force at a point in time. */
-  getRulesInForceAt: (): void => undefined,
-  /** FR-5.7 (Should): Re-run compliance checks on demand. */
-  rerunChecks: (): void => undefined,
+  async getManagedDocuments(): Promise<DocumentSummary[]> {
+    const response = await requestCompliance('/managed-documents', 'load compliance documents')
+    return parseArray(response, isDocumentSummary, 'managed documents')
+  },
+  async getRules(documentId: UUID): Promise<ComplianceRuleItem[]> {
+    const query = new URLSearchParams({ documentId })
+    const response = await requestCompliance(`/rules?${query}`, 'load compliance rules')
+    return parseArray(response, isComplianceRule, 'compliance rules')
+  },
+  async createComplianceRule(documentId: UUID, input: ComplianceRuleInput): Promise<ComplianceRuleItem> {
+    const query = new URLSearchParams({ documentId })
+    const response = await requestCompliance(`/rules?${query}`, 'create compliance rule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const result: unknown = await response.json()
+    if (!isComplianceRule(result)) {
+      throw new Error('The server returned an invalid compliance rule response.')
+    }
+    return result
+  },
+  async updateComplianceRule(ruleId: UUID, input: ComplianceRuleInput): Promise<ComplianceRuleItem> {
+    const response = await requestCompliance(`/rules/${encodeURIComponent(ruleId)}`, 'update compliance rule', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const result: unknown = await response.json()
+    if (!isComplianceRule(result)) {
+      throw new Error('The server returned an invalid compliance rule response.')
+    }
+    return result
+  },
+  async setRuleEnabled(ruleId: UUID, enabled: boolean): Promise<ComplianceRuleItem> {
+    const response = await requestCompliance(`/rules/${encodeURIComponent(ruleId)}/enabled`, 'update rule status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    })
+    const result: unknown = await response.json()
+    if (!isComplianceRule(result)) {
+      throw new Error('The server returned an invalid compliance rule response.')
+    }
+    return result
+  },
+  async getRuleVersionHistory(ruleId: UUID): Promise<ComplianceRuleVersionItem[]> {
+    const response = await requestCompliance(
+      `/rules/${encodeURIComponent(ruleId)}/history`,
+      'load rule version history',
+    )
+    return parseArray(response, isComplianceRuleVersion, 'compliance rule history')
+  },
+  async getRulesInForceAt(documentId: UUID, at: string): Promise<ComplianceRuleVersionItem[]> {
+    const query = new URLSearchParams({ documentId, at })
+    const response = await requestCompliance(`/rules/in-force?${query}`, 'load rules in force')
+    return parseArray(response, isComplianceRuleVersion, 'rules in force')
+  },
+  async getCheckResults(documentId: UUID): Promise<ComplianceCheckRunItem[]> {
+    const query = new URLSearchParams({ documentId })
+    const response = await requestCompliance(`/checks?${query}`, 'load compliance results')
+    return parseArray(response, isComplianceCheckRun, 'compliance results')
+  },
+  async rerunChecks(runId: UUID): Promise<ComplianceCheckRunItem> {
+    const response = await requestCompliance(
+      `/checks/${encodeURIComponent(runId)}/rerun`,
+      'rerun compliance checks',
+      { method: 'POST' },
+    )
+    const result: unknown = await response.json()
+    if (!isComplianceCheckRun(result)) {
+      throw new Error('The server returned an invalid compliance run response.')
+    }
+    return result
+  },
 }
 
 export default complianceService

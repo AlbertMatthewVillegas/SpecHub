@@ -16,6 +16,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import static com.example.server.entities.EntityEnums.RuleSeverity;
+import static com.example.server.entities.EntityEnums.RuleType;
 
 @Entity
 @Table(name = "compliance_rule_versions")
@@ -27,6 +28,10 @@ public class ComplianceRuleVersion {
 	private UUID id;
 	private UUID ruleId;
 	private int versionNumber;
+	private String name;
+	private String description;
+	@Enumerated(EnumType.STRING)
+	private RuleType type;
 	@JdbcTypeCode(SqlTypes.JSON)
 	private Map<String, Object> config;
 	@Enumerated(EnumType.STRING)

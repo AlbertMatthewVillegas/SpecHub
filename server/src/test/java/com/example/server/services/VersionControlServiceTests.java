@@ -1,0 +1,83 @@
+package com.example.server.services;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.server.entities.Branch;
+import com.example.server.entities.Commit;
+import com.example.server.repositories.BranchRepository;
+import com.example.server.repositories.CommitRepository;
+import com.example.server.repositories.DocumentBlockRepository;
+import com.example.server.versioncontrol.dto.CreateCommitRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class VersionControlServiceTests {
+	@Mock
+	private BranchRepository branches;
+	@Mock
+	private CommitRepository commits;
+	@Mock
+	private DocumentBlockRepository blocks;
+	@Mock
+	private AccessService accessService;
+	@Mock
+	private ComplianceService complianceService;
+
+	private VersionControlService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new VersionControlService(branches, commits, blocks, accessService, complianceService);
+	}
+
+	@Test
+	void eachNewCommitRunsComplianceChecksAndRefreshesOpenChangeRequests() {
+		UUID actorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID branchId = UUID.randomUUID();
+		UUID parentCommitId = UUID.randomUUID();
+		Branch branch = new Branch();
+		branch.setId(branchId);
+		branch.setDocumentId(documentId);
+		branch.setHeadCommitId(parentCommitId);
+		Commit parent = new Commit();
+		parent.setId(parentCommitId);
+		parent.setDocumentId(documentId);
+		parent.setContentHash("same-content");
+		when(branches.findById(branchId)).thenReturn(Optional.of(branch));
+		when(commits.findById(parentCommitId)).thenReturn(Optional.of(parent));
+		when(blocks.findAllByCommitIdOrderByPositionAsc(parentCommitId)).thenReturn(List.of());
+		when(commits.save(any(Commit.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(branches.save(any(Branch.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		var response = service.createCommit(actorId, new CreateCommitRequest(branchId, "  Review changes  "));
+
+		assertEquals(documentId, response.documentId());
+		assertEquals(branchId, response.branchId());
+		assertEquals(actorId, response.authorId());
+		assertEquals("Review changes", response.rationale());
+		ArgumentCaptor<Commit> commitCaptor = ArgumentCaptor.forClass(Commit.class);
+		verify(commits).save(commitCaptor.capture());
+		assertEquals(List.of(parentCommitId), commitCaptor.getValue().getParentCommitIds());
+		assertEquals(response.id(), branch.getHeadCommitId());
+		assertNotNull(response.createdAt());
+		assertTrue(response.createdAt().isBefore(Instant.now()));
+		verify(complianceService).runChecksOnCommit(actorId, response.id());
+		verify(complianceService).runChecksForChangeRequestsOnBranch(actorId, branchId);
+	}
+}

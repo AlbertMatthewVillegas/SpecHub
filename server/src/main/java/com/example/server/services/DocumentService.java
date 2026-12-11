@@ -1,7 +1,9 @@
 package com.example.server.services;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.example.server.documents.dto.CreateDocumentRequest;
@@ -13,6 +15,7 @@ import com.example.server.entities.Group;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommitRepository;
 import com.example.server.repositories.DocumentRepository;
+import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.GroupMembershipRepository;
 import com.example.server.repositories.GroupRepository;
 import org.springframework.http.HttpStatus;
@@ -32,18 +35,24 @@ public class DocumentService {
 	private final CommitRepository commits;
 	private final GroupRepository groups;
 	private final GroupMembershipRepository memberships;
+	private final DocumentRoleAssignmentRepository roleAssignments;
+	private final ComplianceService complianceService;
 
 	public DocumentService(
 			DocumentRepository documents,
 			BranchRepository branches,
 			CommitRepository commits,
 			GroupRepository groups,
-			GroupMembershipRepository memberships) {
+			GroupMembershipRepository memberships,
+			DocumentRoleAssignmentRepository roleAssignments,
+			ComplianceService complianceService) {
 		this.documents = documents;
 		this.branches = branches;
 		this.commits = commits;
 		this.groups = groups;
 		this.memberships = memberships;
+		this.roleAssignments = roleAssignments;
+		this.complianceService = complianceService;
 	}
 
 	/** FR-1.1 (Must): Create and edit structured documents. */
@@ -104,7 +113,9 @@ public class DocumentService {
 
 		commits.save(initialCommit);
 		branches.save(branch);
-		return DocumentResponse.from(documents.save(document));
+		Document savedDocument = documents.save(document);
+		complianceService.runChecksOnCommit(ownerId, initialCommit.getId());
+		return DocumentResponse.from(savedDocument);
 	}
 
 	@Transactional(readOnly = true)
@@ -117,20 +128,18 @@ public class DocumentService {
 				.map(membership -> membership.getGroupId())
 				.distinct()
 				.toList();
-		if (groupIds.isEmpty()) {
-			return findOwnedDocuments(userId);
-		}
-
-		List<UUID> memberDocumentIds = groups.findAllById(groupIds)
+		Set<UUID> memberDocumentIds = new LinkedHashSet<>(groups.findAllById(groupIds)
 				.stream()
 				.map(Group::getDocumentId)
-				.distinct()
-				.toList();
+				.toList());
+		roleAssignments.findAllByUserId(userId).stream()
+				.map(assignment -> assignment.getDocumentId())
+				.forEach(memberDocumentIds::add);
 		if (memberDocumentIds.isEmpty()) {
 			return findOwnedDocuments(userId);
 		}
 
-		return documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, memberDocumentIds)
+		return documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.copyOf(memberDocumentIds))
 				.stream()
 				.map(DocumentResponse::from)
 				.toList();

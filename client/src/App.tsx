@@ -10,6 +10,9 @@ import Home from './pages/home/Home'
 import Login from './pages/login/Login'
 import Register from './pages/register/Register'
 import ResetPassword from './pages/login/ResetPassword'
+import ComplianceRules from './pages/compliance/ComplianceRules'
+import ComplianceRuleEditor from './pages/compliance/ComplianceRuleEditor'
+import ComplianceCheckResults from './pages/compliance/ComplianceCheckResults'
 
 function SessionExpiryRedirect() {
   const navigate = useNavigate()
@@ -35,6 +38,11 @@ function App() {
         <Route path="/home" element={<Home />} />
         <Route path="/documents/new" element={<CreateDocument />} />
         <Route path="/document-options/:documentId" element={<DocumentOptions />} />
+        <Route path="/compliance" element={<ComplianceRules />} />
+        <Route path="/compliance/:documentId/rules" element={<ComplianceRules />} />
+        <Route path="/compliance/:documentId/rules/new" element={<ComplianceRuleEditor />} />
+        <Route path="/compliance/:documentId/rules/:ruleId/edit" element={<ComplianceRuleEditor />} />
+        <Route path="/compliance/:documentId/checks" element={<ComplianceCheckResults />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

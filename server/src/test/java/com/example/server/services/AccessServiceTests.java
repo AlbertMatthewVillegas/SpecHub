@@ -1,6 +1,7 @@
 package com.example.server.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -122,6 +123,50 @@ class AccessServiceTests {
 		assertEquals(java.util.List.of(Role.AUTHOR), result.get(1).roles());
 		assertEquals(java.util.List.of(Permission.EDIT), result.get(1).permissions());
 		assertFalse(result.get(1).isOwner());
+	}
+
+	@Test
+	void complianceOfficerCanManageRulesOnlyOnAssignedDocuments() {
+		UUID officerId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment complianceRole = new DocumentRoleAssignment();
+		complianceRole.setDocumentId(documentId);
+		complianceRole.setUserId(officerId);
+		complianceRole.setRole(Role.COMPLIANCE_OFFICER);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(complianceRole));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of());
+
+		assertDoesNotThrow(() -> service.requireComplianceManager(officerId, documentId));
+	}
+
+	@Test
+	void ordinaryDocumentMemberCannotManageComplianceRules() {
+		UUID memberId = UUID.randomUUID();
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment authorRole = new DocumentRoleAssignment();
+		authorRole.setDocumentId(documentId);
+		authorRole.setUserId(memberId);
+		authorRole.setRole(Role.AUTHOR);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(authorRole));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of());
+
+		ResponseStatusException exception = assertThrows(
+				ResponseStatusException.class,
+				() -> service.requireComplianceManager(memberId, documentId));
+
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
 	}
 
 	@Test
