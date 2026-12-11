@@ -1,4 +1,5 @@
-import type { Group, GroupMember, GroupUser } from '../entities/access'
+import type { DocumentAccessUser, Group, GroupMember, GroupUser } from '../entities/access'
+import type { Permission, Role } from '../entities/common'
 import authService from './authservice'
 
 export type CreateGroupInput = {
@@ -49,6 +50,51 @@ function isGroupMember(value: unknown): value is GroupMember {
     && typeof value.addedById === 'string'
     && 'addedAt' in value
     && typeof value.addedAt === 'string'
+}
+
+const roles: Role[] = [
+  'AUTHOR',
+  'EDITOR',
+  'REVIEWER',
+  'COMPLIANCE_OFFICER',
+  'QUALITY_MANAGER',
+  'ADMINISTRATOR',
+  'AUDITOR',
+]
+
+const permissions: Permission[] = [
+  'VIEW',
+  'EDIT',
+  'COMMIT',
+  'COMMENT',
+  'APPROVE',
+  'MERGE',
+  'DEFINE_RULES',
+  'CONFIGURE_GATES',
+  'SET_APPROVED_VERSION',
+  'MANAGE_ACCESS',
+  'EXPORT_REPORTS',
+]
+
+function isDocumentAccessUser(value: unknown): value is DocumentAccessUser {
+  return typeof value === 'object'
+    && value !== null
+    && 'userId' in value
+    && typeof value.userId === 'string'
+    && 'email' in value
+    && typeof value.email === 'string'
+    && 'displayName' in value
+    && typeof value.displayName === 'string'
+    && 'roles' in value
+    && Array.isArray(value.roles)
+    && value.roles.every((role) => typeof role === 'string' && roles.includes(role as Role))
+    && 'permissions' in value
+    && Array.isArray(value.permissions)
+    && value.permissions.every((permission) => (
+      typeof permission === 'string' && permissions.includes(permission as Permission)
+    ))
+    && 'isOwner' in value
+    && typeof value.isOwner === 'boolean'
 }
 
 function getRequestError(status: number, action: string) {
@@ -108,6 +154,17 @@ const accessService = {
     const result: unknown = await response.json()
     if (!Array.isArray(result) || !result.every(isGroup)) {
       throw new Error('The server returned an invalid groups response.')
+    }
+    return result
+  },
+  async getDocumentUsers(documentId: string): Promise<DocumentAccessUser[]> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/users`,
+      'load document users',
+    )
+    const result: unknown = await response.json()
+    if (!Array.isArray(result) || !result.every(isDocumentAccessUser)) {
+      throw new Error('The server returned an invalid document users response.')
     }
     return result
   },

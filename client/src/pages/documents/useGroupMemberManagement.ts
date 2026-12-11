@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { GroupMember, GroupUser } from '../../entities/access'
+import type { DocumentAccessUser, GroupMember, GroupUser } from '../../entities/access'
 import accessService from '../../services/accessService'
 
 function useGroupMemberManagement(documentId: string, groupId: string) {
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [documentUsers, setDocumentUsers] = useState<DocumentAccessUser[]>([])
   const [searchResults, setSearchResults] = useState<GroupUser[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [membersError, setMembersError] = useState('')
+  const [documentUsersError, setDocumentUsersError] = useState('')
   const [hasSearched, setHasSearched] = useState(false)
   const [isLoadingMembers, setIsLoadingMembers] = useState(true)
   const [isSearching, setIsSearching] = useState(false)
@@ -29,6 +31,19 @@ function useGroupMemberManagement(documentId: string, groupId: string) {
       .finally(() => {
         if (isMounted) {
           setIsLoadingMembers(false)
+        }
+      })
+    accessService.getDocumentUsers(documentId)
+      .then((result) => {
+        if (isMounted) {
+          setDocumentUsers(result)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (isMounted) {
+          setDocumentUsersError(
+            requestError instanceof Error ? requestError.message : 'Unable to load document user permissions.',
+          )
         }
       })
 
@@ -93,11 +108,13 @@ function useGroupMemberManagement(documentId: string, groupId: string) {
 
   return {
     members,
+    documentUsers,
     searchResults,
     query,
     setQuery,
     error,
     membersError,
+    documentUsersError,
     hasSearched,
     isLoadingMembers,
     isSearching,

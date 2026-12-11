@@ -56,6 +56,15 @@ export interface DocumentRoleAssignment {
   grantedAt: ISODateString;
 }
 
+export interface DocumentAccessUser {
+  userId: UUID;
+  email: string;
+  displayName: string;
+  roles: Role[];
+  permissions: Permission[];
+  isOwner: boolean;
+}
+
 export interface AccessRequest {
   id: UUID;
   documentId: UUID;

@@ -35,7 +35,9 @@ function GroupMemberManagement({ documentId, groupId }: GroupMemberManagementPro
       <GroupMemberList
         isLoading={state.isLoadingMembers}
         loadError={state.membersError}
+        accessError={state.documentUsersError}
         members={state.members}
+        documentUsers={state.documentUsers}
         onRemove={state.removeMember}
         pendingUserId={state.pendingUserId}
       />

@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
@@ -47,6 +48,13 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId) {
 		return accessService.getGroups(userId, documentId);
+	}
+
+	@GetMapping("/documents/{documentId}/users")
+	public List<DocumentAccessUserResponse> getDocumentUsers(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId) {
+		return accessService.getDocumentUsers(userId, documentId);
 	}
 
 	@PostMapping("/documents/{documentId}/groups")

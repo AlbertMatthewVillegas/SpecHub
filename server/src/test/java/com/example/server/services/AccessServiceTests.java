@@ -1,8 +1,10 @@
 package com.example.server.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,17 +15,24 @@ import java.util.UUID;
 
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.entities.BranchProtection;
+import com.example.server.entities.Document;
+import com.example.server.entities.DocumentRoleAssignment;
 import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
+import com.example.server.entities.RolePermission;
 import com.example.server.entities.User;
+import com.example.server.entities.EntityEnums.Permission;
+import com.example.server.entities.EntityEnums.Role;
 import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.GroupMembershipRepository;
 import com.example.server.repositories.GroupRepository;
+import com.example.server.repositories.RolePermissionRepository;
 import com.example.server.repositories.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +54,8 @@ class AccessServiceTests {
 	@Mock
 	private DocumentRoleAssignmentRepository roleAssignments;
 	@Mock
+	private RolePermissionRepository rolePermissions;
+	@Mock
 	private BranchProtectionRepository branchProtections;
 	@Mock
 	private UserRepository users;
@@ -53,7 +64,63 @@ class AccessServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new AccessService(groups, documents, memberships, roleAssignments, branchProtections, users);
+		service = new AccessService(groups, documents, memberships, roleAssignments, rolePermissions, branchProtections, users);
+	}
+
+	@Test
+	void documentUsersIncludeOwnerAsAdministratorWithRolePermissions() {
+		UUID ownerId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID groupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		Group group = new Group();
+		group.setId(groupId);
+		group.setDocumentId(documentId);
+		group.setCreatedById(ownerId);
+		User owner = new User();
+		owner.setId(ownerId);
+		owner.setEmail("owner@example.com");
+		owner.setDisplayName("Owner");
+		User member = new User();
+		member.setId(memberId);
+		member.setEmail("member@example.com");
+		member.setDisplayName("Member");
+		DocumentRoleAssignment groupRole = new DocumentRoleAssignment();
+		groupRole.setDocumentId(documentId);
+		groupRole.setGroupId(groupId);
+		groupRole.setRole(Role.AUTHOR);
+		GroupMembership membership = new GroupMembership();
+		membership.setGroupId(groupId);
+		membership.setUserId(memberId);
+		RolePermission administratorView = new RolePermission();
+		administratorView.setRole(Role.ADMINISTRATOR);
+		administratorView.setPermission(Permission.VIEW);
+		RolePermission authorEdit = new RolePermission();
+		authorEdit.setRole(Role.AUTHOR);
+		authorEdit.setPermission(Permission.EDIT);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(ownerId, documentId))
+				.thenReturn(java.util.List.of(group));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(groupRole));
+		when(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId)).thenReturn(java.util.List.of(membership));
+		when(users.findAllById(any())).thenReturn(java.util.List.of(owner, member));
+		when(rolePermissions.findAllByRoleIn(java.util.List.of(Role.ADMINISTRATOR, Role.AUTHOR)))
+				.thenReturn(java.util.List.of(authorEdit, administratorView));
+
+		java.util.List<DocumentAccessUserResponse> result = service.getDocumentUsers(ownerId, documentId);
+
+		assertEquals(2, result.size());
+		assertEquals(java.util.List.of(Role.ADMINISTRATOR), result.get(0).roles());
+		assertEquals(java.util.List.of(Permission.VIEW), result.get(0).permissions());
+		assertTrue(result.get(0).isOwner());
+		assertEquals(java.util.List.of(Role.AUTHOR), result.get(1).roles());
+		assertEquals(java.util.List.of(Permission.EDIT), result.get(1).permissions());
+		assertFalse(result.get(1).isOwner());
 	}
 
 	@Test

@@ -1,34 +1,48 @@
 package com.example.server.services;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.example.server.access.dto.AddGroupMemberRequest;
 import com.example.server.access.dto.CreateGroupRequest;
+import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.entities.BranchProtection;
+import com.example.server.entities.Document;
+import com.example.server.entities.DocumentRoleAssignment;
 import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
+import com.example.server.entities.RolePermission;
 import com.example.server.entities.User;
 import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.GroupMembershipRepository;
 import com.example.server.repositories.GroupRepository;
+import com.example.server.repositories.RolePermissionRepository;
 import com.example.server.repositories.UserRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import static com.example.server.entities.EntityEnums.Permission;
+import static com.example.server.entities.EntityEnums.Role;
 
 @Service
 public class AccessService {
@@ -41,6 +55,7 @@ public class AccessService {
 	private final DocumentRepository documents;
 	private final GroupMembershipRepository memberships;
 	private final DocumentRoleAssignmentRepository roleAssignments;
+	private final RolePermissionRepository rolePermissions;
 	private final BranchProtectionRepository branchProtections;
 	private final UserRepository users;
 
@@ -49,12 +64,14 @@ public class AccessService {
 			DocumentRepository documents,
 			GroupMembershipRepository memberships,
 			DocumentRoleAssignmentRepository roleAssignments,
+			RolePermissionRepository rolePermissions,
 			BranchProtectionRepository branchProtections,
 			UserRepository users) {
 		this.groups = groups;
 		this.documents = documents;
 		this.memberships = memberships;
 		this.roleAssignments = roleAssignments;
+		this.rolePermissions = rolePermissions;
 		this.branchProtections = branchProtections;
 		this.users = users;
 	}
@@ -101,6 +118,69 @@ public class AccessService {
 				.stream()
 				.map(GroupResponse::from)
 				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<DocumentAccessUserResponse> getDocumentUsers(UUID actorId, UUID documentId) {
+		requireAuthenticated(actorId);
+		requireOwnedDocument(actorId, documentId);
+		Document document = documents.findById(documentId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+
+		Set<UUID> documentGroupIds = groups.findAllByCreatedByIdAndDocumentIdOrderByCreatedAtDesc(actorId, documentId)
+				.stream()
+				.map(Group::getId)
+				.collect(Collectors.toSet());
+		Map<UUID, Set<Role>> rolesByUser = new LinkedHashMap<>();
+		rolesByUser.computeIfAbsent(document.getOwnerId(), ignored -> EnumSet.noneOf(Role.class))
+				.add(Role.ADMINISTRATOR);
+		for (DocumentRoleAssignment assignment : roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)) {
+			if (assignment.getUserId() != null) {
+				rolesByUser.computeIfAbsent(assignment.getUserId(), ignored -> EnumSet.noneOf(Role.class))
+						.add(assignment.getRole());
+			}
+			if (assignment.getGroupId() != null && documentGroupIds.contains(assignment.getGroupId())) {
+				for (GroupMembership membership : memberships.findAllByGroupIdOrderByAddedAtAsc(assignment.getGroupId())) {
+					rolesByUser.computeIfAbsent(membership.getUserId(), ignored -> EnumSet.noneOf(Role.class))
+							.add(assignment.getRole());
+				}
+			}
+		}
+
+		Map<UUID, User> usersById = users.findAllById(rolesByUser.keySet())
+				.stream()
+				.collect(Collectors.toMap(User::getId, user -> user));
+		List<Role> assignedRoles = rolesByUser.values().stream()
+				.flatMap(Set::stream)
+				.distinct()
+				.toList();
+		Map<Role, Set<Permission>> permissionsByRole = rolePermissions.findAllByRoleIn(assignedRoles)
+				.stream()
+				.collect(Collectors.groupingBy(
+						RolePermission::getRole,
+						Collectors.mapping(RolePermission::getPermission, Collectors.toSet())));
+
+		List<DocumentAccessUserResponse> result = new ArrayList<>();
+		for (Map.Entry<UUID, Set<Role>> entry : rolesByUser.entrySet()) {
+			User user = usersById.get(entry.getKey());
+			if (user == null) {
+				throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+						"Document role assignment references a missing user");
+			}
+
+			Set<Permission> userPermissions = new LinkedHashSet<>();
+			for (Role role : entry.getValue()) {
+				userPermissions.addAll(permissionsByRole.getOrDefault(role, Set.of()));
+			}
+			result.add(new DocumentAccessUserResponse(
+					user.getId(),
+					user.getEmail(),
+					user.getDisplayName() == null ? user.getEmail() : user.getDisplayName(),
+					Arrays.stream(Role.values()).filter(entry.getValue()::contains).toList(),
+					List.of(Permission.values()).stream().filter(userPermissions::contains).toList(),
+					user.getId().equals(document.getOwnerId())));
+		}
+		return result;
 	}
 
 	/** FR-8.1 (Must): Rename a user group. */
