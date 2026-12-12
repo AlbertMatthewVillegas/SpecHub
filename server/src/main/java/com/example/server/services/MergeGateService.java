@@ -14,6 +14,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.example.server.access.dto.DocumentAccessUserResponse;
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.entities.Approval;
 import com.example.server.entities.Branch;
 import com.example.server.entities.BranchProtection;
@@ -21,6 +23,7 @@ import com.example.server.entities.ChangeRequest;
 import com.example.server.entities.ComplianceCheckResult;
 import com.example.server.entities.ComplianceRuleVersion;
 import com.example.server.entities.Document;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.ApprovalDecision;
 import com.example.server.entities.EntityEnums.ChangeRequestStatus;
 import com.example.server.entities.EntityEnums.Permission;
@@ -75,6 +78,7 @@ public class MergeGateService {
 	private final GroupRepository groups;
 	private final AccessService accessService;
 	private final VersionControlService versionControl;
+	private final AuditLog auditLog;
 
 	public MergeGateService(
 			MergeGateEvaluator gates,
@@ -88,7 +92,8 @@ public class MergeGateService {
 			UserRepository users,
 			GroupRepository groups,
 			AccessService accessService,
-			VersionControlService versionControl) {
+			VersionControlService versionControl,
+			AuditLog auditLog) {
 		this.gates = gates;
 		this.protections = protections;
 		this.approvals = approvals;
@@ -101,6 +106,7 @@ public class MergeGateService {
 		this.groups = groups;
 		this.accessService = accessService;
 		this.versionControl = versionControl;
+		this.auditLog = auditLog;
 	}
 
 	/** FR-6.1 (Must): A document's branches, the default branch first, and how each is protected. Needs VIEW. */
@@ -174,6 +180,13 @@ public class MergeGateService {
 		protection.setUpdatedById(actorId);
 		protection.setUpdatedAt(Instant.now());
 		protections.saveAndFlush(protection);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.GATE_CHANGE, branch.getDocumentId(),
+						"Set the merge gates of the branch \"" + branch.getName() + "\"")
+				.target("BRANCH", branch.getId())
+				.detail("requiredApprovals", protection.getRequiredApprovals())
+				.detail("requiredApproverRoles", roles)
+				.detail("requireGatingChecksPass", protection.isRequireGatingChecksPass())
+				.detail("invalidateApprovalsOnNewCommit", protection.isInvalidateApprovalsOnNewCommit()));
 		return getBranchProtections(actorId, branch.getDocumentId());
 	}
 
@@ -191,6 +204,9 @@ public class MergeGateService {
 			}
 			protections.delete(protection);
 			protections.flush();
+			auditLog.record(AuditEvent.of(actorId, AuditAction.GATE_CHANGE, branch.getDocumentId(),
+							"Removed the protection of the branch \"" + branch.getName() + "\"")
+					.target("BRANCH", branch.getId()));
 		});
 		return getBranchProtections(actorId, branch.getDocumentId());
 	}
@@ -242,6 +258,9 @@ public class MergeGateService {
 		accessService.requireDocumentPermission(actorId, changeRequest.getDocumentId(), Permission.CONFIGURE_GATES);
 		requireOpen(changeRequest);
 		gates.invalidate(changeRequest.getId());
+		auditLog.record(AuditEvent.of(actorId, AuditAction.APPROVAL, changeRequest.getDocumentId(),
+						"Cleared the reviews of the change request \"" + changeRequest.getTitle() + "\"")
+				.target("CHANGE_REQUEST", changeRequest.getId()));
 		return toStatus(actorId, changeRequest, gates.evaluate(changeRequest));
 	}
 
@@ -296,6 +315,14 @@ public class MergeGateService {
 		approval.setComment(comment.isEmpty() ? null : comment);
 		approval.setCreatedAt(Instant.now());
 		approvals.saveAndFlush(approval);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.APPROVAL, changeRequest.getDocumentId(),
+						(decision == ApprovalDecision.APPROVED ? "Approved" : "Requested changes to")
+								+ " the change request \"" + changeRequest.getTitle() + "\"")
+				.commit(approval.getAtCommitId())
+				.target("CHANGE_REQUEST", changeRequest.getId())
+				.detail("decision", decision)
+				.detail("role", approval.getApproverRole())
+				.detail("comment", approval.getComment()));
 		return toStatus(actorId, changeRequest, gates.evaluate(changeRequest));
 	}
 
@@ -384,6 +411,7 @@ public class MergeGateService {
 				cannotDecide,
 				canApprove,
 				isOpen && !decisions.current().isEmpty() && permissions.contains(Permission.CONFIGURE_GATES),
+				permissions.contains(Permission.COMMENT),
 				mergedVersion(changeRequest, permissions, blockers.isEmpty()));
 	}
 

@@ -1,5 +1,6 @@
 package com.example.server.repositories;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
@@ -15,4 +16,7 @@ public interface ComplianceCheckRunRepository extends JpaRepository<ComplianceCh
 	Optional<ComplianceCheckRun> findFirstByChangeRequestIdOrderByStartedAtDesc(UUID changeRequestId);
 
 	Optional<ComplianceCheckRun> findFirstByCommitIdOrderByStartedAtDesc(UUID commitId);
+
+	Optional<ComplianceCheckRun> findFirstByCommitIdAndStartedAtLessThanEqualOrderByStartedAtDesc(
+			UUID commitId, Instant startedAt);
 }

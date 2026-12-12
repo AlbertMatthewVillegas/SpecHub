@@ -60,6 +60,8 @@ The entity classes also use Lombok getters/setters and parameterless constructor
 | `AuditIntegrityCheck` | `audit_integrity_checks` | `id: UUID`; `runById: UUID`; `fromSequence: long`; `toSequence: long`; `isValid: boolean`; `firstBrokenSequence: Long`; `ranAt: Instant` |
 | `ImportExportRecord` | `import_export_records` | `id: UUID`; `documentId: UUID`; `commitId: UUID`; `userId: UUID`; `direction: ImportExportDirection`; `format: FileFormat`; `isApprovedVersion: Boolean`; `createdAt: Instant` |
 
+`audit_entries` is append-only. On startup the server adds database triggers that refuse changes and deletions, and the `audit_chain_head` table, which holds the newest entry's hash. Both are needed to check the audit trail. To clear a development database, drop and recreate it rather than deleting audit entries.
+
 ## Enumerations
 
 All enumerations are declared in `EntityEnums`.
@@ -79,7 +81,7 @@ All enumerations are declared in `EntityEnums`.
 | `DocumentBlockType` | `HEADING`, `CLAUSE`, `PARAGRAPH`, `TABLE` |
 | `FileFormat` | `DOCX`, `PDF`, `MARKDOWN`, `CSV` |
 | `AccessRequestStatus` | `PENDING`, `APPROVED`, `REJECTED` |
-| `AuditAction` | `SIGN_IN`, `EDIT`, `COMMIT`, `BRANCH_CREATE`, `BRANCH_RENAME`, `BRANCH_DELETE`, `TAG`, `RESTORE`, `CHANGE_REQUEST_OPEN`, `MERGE`, `APPROVAL`, `SET_APPROVED_VERSION`, `RULE_CHANGE`, `AI_CHECK`, `ROLE_CHANGE`, `GROUP_CHANGE`, `MEMBERSHIP_CHANGE`, `EXPORT` |
+| `AuditAction` | `SIGN_IN`, `EDIT`, `COMMIT`, `BRANCH_CREATE`, `BRANCH_RENAME`, `BRANCH_DELETE`, `TAG`, `RESTORE`, `CHANGE_REQUEST_OPEN`, `CHANGE_REQUEST_CLOSE`, `MERGE`, `APPROVAL`, `SET_APPROVED_VERSION`, `RULE_CHANGE`, `AI_CHECK`, `GATE_CHANGE`, `ROLE_CHANGE`, `GROUP_CHANGE`, `MEMBERSHIP_CHANGE`, `ACCESS_REQUEST`, `EXPORT` |
 | `ImportExportDirection` | `IMPORT`, `EXPORT` |
 | `ComplianceReportFormat` | `PDF`, `CSV` |
 

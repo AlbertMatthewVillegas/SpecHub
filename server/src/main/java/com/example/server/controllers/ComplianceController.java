@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.audit.Audited;
 import com.example.server.compliance.dto.ComplianceCheckRunResponse;
 import com.example.server.compliance.dto.ComplianceRuleRequest;
 import com.example.server.compliance.dto.ComplianceRuleResponse;
@@ -12,6 +13,7 @@ import com.example.server.compliance.dto.DraftComplianceCheckRequest;
 import com.example.server.compliance.dto.DraftComplianceCheckResponse;
 import com.example.server.compliance.dto.SetComplianceRuleEnabledRequest;
 import com.example.server.documents.dto.DocumentResponse;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.services.AccessService;
 import com.example.server.services.ComplianceService;
 import org.springframework.http.HttpStatus;
@@ -59,6 +61,7 @@ public class ComplianceController {
 
 	@PostMapping("/documents/{documentId}/rules")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.RULE_CHANGE)
 	public ComplianceRuleResponse createComplianceRule(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -83,6 +86,7 @@ public class ComplianceController {
 	}
 
 	@PutMapping("/documents/{documentId}/rules/{ruleId}")
+	@Audited(AuditAction.RULE_CHANGE)
 	public ComplianceRuleResponse updateComplianceRule(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -92,6 +96,7 @@ public class ComplianceController {
 	}
 
 	@PatchMapping("/documents/{documentId}/rules/{ruleId}/enabled")
+	@Audited(AuditAction.RULE_CHANGE)
 	public ComplianceRuleResponse setRuleEnabled(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,

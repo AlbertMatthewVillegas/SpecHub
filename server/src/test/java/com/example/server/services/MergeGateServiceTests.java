@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.entities.Approval;
 import com.example.server.entities.Branch;
@@ -65,6 +66,8 @@ import org.springframework.web.server.ResponseStatusException;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class MergeGateServiceTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private BranchProtectionRepository protections;
 	@Mock
@@ -119,7 +122,7 @@ class MergeGateServiceTests {
 	void setUp() {
 		gates = new MergeGateEvaluator(branches, protections, approvals, changeRequests, runs, results, rules, memberships);
 		service = new MergeGateService(gates, protections, approvals, branches, changeRequests, documents, ruleVersions,
-				rolePermissions, users, groups, accessService, versionControl);
+				rolePermissions, users, groups, accessService, versionControl, auditLog);
 		source = branch("supplier-review", sourceHead);
 		target = branch("main", UUID.randomUUID());
 		document.setId(documentId);

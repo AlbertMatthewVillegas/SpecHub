@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.auth.dto.AuthResponse;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.User;
 import com.example.server.repositories.UserRepository;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -23,14 +26,17 @@ import org.springframework.web.server.ResponseStatusException;
 public class GoogleAuthService {
 	private final UserRepository users;
 	private final JwtTokenService jwtTokenService;
+	private final AuditLog auditLog;
 	private final GoogleIdTokenVerifier verifier;
 
 	public GoogleAuthService(
 			UserRepository users,
 			JwtTokenService jwtTokenService,
+			AuditLog auditLog,
 			@Value("${GOOGLE_CLIENT_ID:}") String googleClientId) {
 		this.users = users;
 		this.jwtTokenService = jwtTokenService;
+		this.auditLog = auditLog;
 		this.verifier = googleClientId.isBlank()
 				? null
 				: new GoogleIdTokenVerifier.Builder(
@@ -94,6 +100,8 @@ public class GoogleAuthService {
 			user.setCreatedAt(now);
 			user.setActive(true);
 		} else if (!user.isActive()) {
+			auditLog.recordNow(AuditEvent.of(user.getId(), AuditAction.SIGN_IN, null, "Google sign-in refused")
+					.result(AuditEvent.DENIED));
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is inactive");
 		}
 
@@ -103,6 +111,7 @@ public class GoogleAuthService {
 		user.setAvatarUrl(stringClaim(payload, "picture"));
 		user.setLastLoginAt(now);
 		User savedUser = users.save(user);
+		auditLog.record(AuditEvent.of(savedUser.getId(), AuditAction.SIGN_IN, null, "Signed in with Google"));
 
 		return new AuthResponse(
 				jwtTokenService.issueToken(savedUser.getId()),

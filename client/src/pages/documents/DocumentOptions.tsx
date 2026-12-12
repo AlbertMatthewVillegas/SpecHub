@@ -1,8 +1,14 @@
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
 import authService from '../../services/authservice'
+import AuditLogSection from '../audit/AuditLogSection'
+import ComplianceReportSection from '../audit/ComplianceReportSection'
 import MergeGateSettings from '../merge-gates/MergeGateSettings'
-import DocumentSettingsNav, { type DocumentSettingsSection } from './components/DocumentSettingsNav'
+import AccessRequestPanel from './components/AccessRequestPanel'
+import DocumentSettingsNav from './components/DocumentSettingsNav'
+import RequestDocumentAccessForm from './components/RequestDocumentAccessForm'
+import RoleAssignmentList from './components/RoleAssignmentList'
+import { settingsSections } from './documentSettingsSections'
 import GroupManagement from './GroupManagement'
 import useDocumentSettingsAccess from './useDocumentSettingsAccess'
 
@@ -11,7 +17,8 @@ function DocumentOptions() {
   const { documentId } = useParams()
   const access = useDocumentSettingsAccess(documentId ?? '', user?.id ?? '')
   const [searchParams] = useSearchParams()
-  const section: DocumentSettingsSection = searchParams.get('section') === 'merge-gates' ? 'merge-gates' : 'access'
+  const sections = settingsSections(access.canExportReports)
+  const section = sections.find((id) => id === searchParams.get('section')) ?? 'access'
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -43,27 +50,42 @@ function DocumentOptions() {
           </p>
         )}
         {access.error && <p className="mt-10 text-sm text-red-700" role="alert">{access.error}</p>}
+        {access.error && <RequestDocumentAccessForm documentId={documentId} key={documentId} />}
         {!access.isLoading && !access.error && (
           <div className="mt-10 grid items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
-            <DocumentSettingsNav current={section} />
-            {section === 'merge-gates'
-              ? <MergeGateSettings documentId={documentId} key={documentId} />
-              : (
-                <div>
-                  {!access.canManage && (
-                    <p className="mb-4 text-sm text-[#77747b]">
-                      You can view access groups. Only document administrators can make changes.
-                    </p>
-                  )}
-                  <GroupManagement
-                    canManage={access.canManage}
+            <DocumentSettingsNav current={section} sections={sections} />
+            {section === 'merge-gates' && <MergeGateSettings documentId={documentId} key={documentId} />}
+            {section === 'audit' && <AuditLogSection documentId={documentId} key={documentId} />}
+            {section === 'reports' && <ComplianceReportSection documentId={documentId} key={documentId} />}
+            {section === 'access' && (
+              <div className="space-y-6">
+                {!access.canManage && (
+                  <p className="text-sm text-[#77747b]">
+                    You can view access groups. Only document administrators can make changes.
+                  </p>
+                )}
+                {access.isOwner && (
+                  <AccessRequestPanel
                     documentId={documentId}
-                    documentUsers={access.documentUsers}
-                    key={documentId}
+                    key={`requests ${documentId}`}
                     onAccessChanged={access.reload}
                   />
-                </div>
-              )}
+                )}
+                <RoleAssignmentList
+                  canManage={access.canManage}
+                  documentId={documentId}
+                  documentUsers={access.documentUsers}
+                  onAccessChanged={access.reload}
+                />
+                <GroupManagement
+                  canManage={access.canManage}
+                  documentId={documentId}
+                  documentUsers={access.documentUsers}
+                  key={documentId}
+                  onAccessChanged={access.reload}
+                />
+              </div>
+            )}
           </div>
         )}
       </section>

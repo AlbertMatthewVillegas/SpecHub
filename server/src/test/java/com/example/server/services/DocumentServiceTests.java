@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.documents.dto.CreateDocumentRequest;
 import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.Branch;
@@ -39,6 +40,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private DocumentRepository documents;
 	@Mock
@@ -72,7 +75,7 @@ class DocumentServiceTests {
 	void setUp() {
 		service = new DocumentService(
 				documents, branches, commits, memberships, roleAssignments, complianceService,
-				blocks, comments, drafts, importExportRecords, users, accessService, versionControl);
+				blocks, comments, drafts, importExportRecords, users, accessService, versionControl, auditLog);
 	}
 
 	@Test

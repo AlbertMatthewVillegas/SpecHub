@@ -125,7 +125,7 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Implemented | `createChangeRequest(actorId, request)` | FR-4.1 | `POST /api/change-requests` checks the title (up to 160 characters), the description (up to 1000), and that the branches are in the same document and are different. Refused (409) if an open change request already proposes the branch to the same target, or if the target already has every change from the branch. Runs compliance checks on the source branch head. Also: `GET /api/change-requests?documentId=&status=` (the list, needs VIEW) and `GET /api/change-requests/{id}` (the detail with merge status, comments, latest compliance run and the user's permissions). Client: **Propose changes** in the editor on a branch other than the default; the change-request button in the editor header opens `/documents/:documentId/change-requests`, filtered by status. |
+| Implemented | `createChangeRequest(actorId, request)` | FR-4.1 | Needs COMMENT. `POST /api/change-requests` checks the title (up to 160 characters), the description (up to 1000), and that the branches are in the same document and are different. Refused (409) if an open change request already proposes the branch to the same target, or if the target already has every change from the branch. Runs compliance checks on the source branch head. Also: `GET /api/change-requests?documentId=&status=` (the list, needs VIEW) and `GET /api/change-requests/{id}` (the detail with merge status, comments, latest compliance run and the user's permissions). Client: **Propose changes** in the editor on a branch other than the default; the change-request button in the editor header opens `/documents/:documentId/change-requests`, filtered by status. |
 | Implemented | `detectConflicts(actorId, changeRequestId)` | FR-4.2 | `POST /api/change-requests/{id}/conflicts/detect` runs a block-level three-way merge (`change_requests/merge/ThreeWayMerge`) of the source and target heads against their newest common ancestor. Blocks are matched by content. A part changed on one side takes that side; the same change on both sides is taken once; different changes to the same part are a conflict. The state is UP_TO_DATE, CLEAN or CONFLICTS. Conflicts are stored per head pair. A resolution carries over to a later check if the same conflict is still there (same base, source and target content), so new commits elsewhere on a branch keep it. Client: **Check again** on the **Conflicts** tab; opening a change request also checks. |
 | Implemented | `getConflictView(actorId, changeRequestId)` | FR-4.3 | `GET /api/change-requests/{id}/conflicts` returns each conflict with base, source ("mine") and target ("theirs") blocks (type, clause number, text, depth), its resolution, who resolved it and the blocks the merge will use. Client: the **Conflicts** tab shows theirs and mine side by side, with **Before either change** expandable. |
 | Implemented | `resolveConflict(actorId, changeRequestId, conflictId, request)` | FR-4.3, FR-4.4 | `POST /api/change-requests/{id}/conflicts/{conflictId}/resolve` needs EDIT or MERGE and an open request. KEEP_THEIRS, KEEP_MINE, or MANUAL_EDIT with blocks, checked like editor content. The request carries the branch heads the user saw; if either branch has moved, it is refused (409). Client: **Keep theirs**, **Keep mine**, and **Edit manually** (blocks with type and text, saved as plain text). |
@@ -153,7 +153,7 @@ This document maps the services in SpecHub to the functional requirements in the
 | Implemented | `getCheckResults()` | FR-5.5 | Document users can view run history, result status, severity, location, and explanation. |
 | Implemented | `getRuleVersionHistory()` | FR-5.6 | Version history preserves rule name, description, type, configuration, severity, enabled state, actor, and timestamp. |
 | Implemented | `getRulesInForceAt()` | FR-5.6 | Returns enabled document rules as of the requested timestamp. |
-| Implemented | `rerunChecks()` | FR-5.7 | Document users can rerun a prior commit/change-request check on demand. The run must belong to the requested document. |
+| Implemented | `rerunChecks()` | FR-5.7 | Document users with the COMMENT permission (every role except Auditor) can rerun a prior commit/change-request check on demand. The run must belong to the requested document. |
 | Implemented | `checkDraft()` | FR-5.5, FR-5.7 | `POST /api/compliance/documents/{documentId}/checks/draft` evaluates unsaved editor blocks (heading, paragraph, clause, table) against the document's enabled rules, using the same evaluators as commits. Results give the block index, character range, and explanation. Draft checks are not saved; the recorded runs remain those on commits and change requests. |
 
 AI-assisted advisory checks and human confirmation are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed. Every compliance endpoint is nested under `/api/compliance/documents/{documentId}`, apart from `GET /api/compliance/managed-documents`.
@@ -195,29 +195,32 @@ Groups chosen for a branch with `AccessService.setBranchApproverGroups()` (FR-8.
 | Not implemented | `canPerformAction()` | FR-8.5 | Empty server and client placeholder. |
 | Implemented | `setBranchApproverGroups(actorId, request)` | FR-8.6 | Administrators only (403 otherwise). `PUT /api/access/branch-approver-groups` with `{branchId, approverGroupIds, mergerGroupIds}` on a protected branch (409 if it is not). An empty list allows any group; groups must belong to the document (400). Members still need a role with APPROVE or MERGE. Enforced when approving and merging (403); approvals on open requests from outside the chosen groups stop counting. If every chosen group is deleted, nobody may approve or merge until an administrator chooses again. Client: **Groups** on a branch in **Document settings > Merge gates**. |
 | Not implemented | `resolveCombinedPermissions()` | FR-8.7 | Empty placeholder. `getDocumentUsers()` combines the permissions of a user's direct role and group roles, and every permission check uses it. |
-| Not implemented | `auditAccessChange()` | FR-8.8 | Empty placeholder; audit behavior is not connected. |
+| Implemented | `auditAccessChange()` | FR-8.8 | Private to the service, and called by every group, membership, role, and approver-group change. The entry is written in the same transaction as the change, so neither is saved without the other. |
 | Not implemented | `assertNotLastAdministrator()` | FR-8.9 | Empty placeholder. |
-| Not implemented | `requestDocumentAccess()` | FR-8.10 | Empty server and client placeholder. |
-| Not implemented | `decideAccessRequest()` | FR-8.10 | Empty server and client placeholder. |
+| Implemented | `getOwnAccess(actorId, documentId)` | FR-8.10 | `GET /api/access/documents/{documentId}/requests/own` returns `{hasAccess, request}`: whether the user can open the document, and their newest request. It does not reveal the title. |
+| Implemented | `requestDocumentAccess(actorId, documentId, request)` | FR-8.10 | `POST /api/access/documents/{documentId}/requests` with `{role}`. Refused (409) if the user already has access or a request is waiting; a user can ask again after a rejection. Client: **Request access**, shown to someone without access who opens the document or its settings. |
+| Implemented | `getAccessRequests(actorId, documentId)` | FR-8.10 | Owner only (403 otherwise). `GET /api/access/documents/{documentId}/requests` lists requests, waiting ones first. |
+| Implemented | `decideAccessRequest(actorId, documentId, requestId, request)` | FR-8.10 | Owner only (403 otherwise). `PUT /api/access/documents/{documentId}/requests/{requestId}/decision` with `{decision}`, `APPROVED` or `REJECTED`. Approving gives the user the role they asked for. Refused (409) if already decided, or if the user has been given a direct role since. Client: **Access requests** in **Document settings > Access**. |
+| Implemented | `removeDocumentUserRole(actorId, documentId, targetUserId)` | FR-8.4 | Administrators only. `DELETE /api/access/documents/{documentId}/users/{targetUserId}/role` removes a user's direct role; roles through groups remain. Client: **Direct roles** in **Document settings > Access**, which also changes these roles. |
 | Implemented | `getEffectivePermissions()` | FR-8.11 | Administrator-only; returns a document user's roles and effective permissions. |
 
 ## AuditService
 
-**Entities:** `AuditEntry`, `AuditIntegrityCheck`, `ComplianceReport`, `ImportExportRecord`
+**Entities:** `AuditEntry`, `AuditIntegrityCheck`, `ComplianceReport`
+
+Every method here needs the `EXPORT_REPORTS` permission on the document (403 otherwise). Endpoints start with `/api/audit/documents/{documentId}`. No endpoint writes, changes, or deletes audit entries.
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Not implemented | `logAuditEntry()` | FR-7.1 | Empty server and client placeholder. |
-| Not implemented | `assertAuditEntryImmutable()` | FR-7.2 | Empty placeholder. |
-| Not implemented | `computeEntryHash()` | FR-7.3 | Empty placeholder. |
-| Not implemented | `getLatestAuditEntry()` | FR-7.3 | Empty placeholder. |
-| Not implemented | `verifyAuditTrailIntegrity()` | FR-7.4 | Empty server and client placeholder. |
-| Not implemented | `generateComplianceReport()` | FR-7.5 | Empty server and client placeholder. |
-| Not implemented | `exportReport()` | FR-7.6 | Empty server and client placeholder. |
-| Not implemented | `exportAuditLog()` | FR-7.6 | Empty server and client placeholder. |
-| Not implemented | `getAuditorView()` | FR-7.7 | Empty server and client placeholder. |
-
-No audit hash chain or export behavior is currently implemented.
+| Implemented | `AuditLog.record()`, `AuditLog.recordNow()` | FR-7.1 | Used by the other services. `record()` writes the entry in the transaction of the action it describes. Each entry has the user, time, document, version, action, result, and a description. Autosaving records one `EDIT` when a draft is started. Actions refused for lack of permission are recorded as `DENIED`, and those stopped by a conflict or merge gate as `FAILED`. Sign-ins, including failed ones to existing accounts, are recorded without a document, so no document's log shows them. |
+| Implemented | Append-only entries | FR-7.2 | `AuditEntry` has no setters and refuses updates and removal, its repository only reads, and PostgreSQL triggers (`AuditSchemaInitializer`) refuse `UPDATE`, `DELETE`, and `TRUNCATE`. Someone who can drop the triggers can still change the table; the integrity check is there to find that. |
+| Implemented | Hash chain in `AuditLog` | FR-7.3 | Each entry's SHA-256 hash covers its content and the previous entry's hash. One chain covers all documents. Its newest entry is also kept in `audit_chain_head`, so removing the latest entries is detected too. |
+| Implemented | `verifyAuditTrailIntegrity(actorId, documentId)` | FR-7.4 | `POST /integrity` checks the whole chain and returns `{isValid, entryCount, fromSequence, toSequence, brokenLinks, ranAt}`. Each run is stored as an `AuditIntegrityCheck`. Client: **Check integrity** in **Document settings > Audit log**. |
+| Implemented | `generateComplianceReport(actorId, documentId, commitId)` | FR-7.5 | `GET /versions/{commitId}/report` returns who approved the version and when, change-request reviews, the change history with rationales, and the check results at the time of approval (the latest results if it was never approved). Client: **Document settings > Reports**. Approvals replaced by a newer one before the audit trail existed were not stored, so they show as no recorded approval. |
+| Implemented | `exportReport(actorId, documentId, commitId, format)` | FR-7.6 | `POST /versions/{commitId}/report/export?format=` returns a PDF or CSV file and stores a `ComplianceReport`. |
+| Implemented | `getAuditLog(actorId, documentId, filter, limit)` | FR-7.1, FR-7.7 | `GET /entries` returns the document's entries, newest first, a page at a time. Filters: action, user, and time range. |
+| Implemented | `exportAuditLog(actorId, documentId, filter, format)` | FR-7.6 | `POST /entries/export?format=` returns every entry that matches the filters as PDF or CSV. The CSV includes the hashes. Exports are themselves logged. |
+| Implemented | `getAuditorView(actorId, documentId)` | FR-7.7 | `GET` on the base path returns the document's versions and the users in its log. The Auditor role has only `VIEW` and `EXPORT_REPORTS`: opening change requests and rerunning checks need `COMMENT`, which every other role has. |
 
 ## Overall SRS coverage
 
@@ -229,6 +232,6 @@ No audit hash chain or export behavior is currently implemented.
 | 4. Change requests and merging | FR-4.1 to FR-4.6 | - | - |
 | 5. Automated compliance testing | FR-5.1 to FR-5.7 | - | - |
 | 6. Merge gates and approvals | FR-6.1 to FR-6.6 | FR-6.7 (each service checks role permissions; the `authorizeAction()` and `requirePermission()` placeholders are not implemented) | - |
-| 7. Audit trail and reports | - | - | FR-7.1 to FR-7.7 |
-| 8. Group and access management | FR-8.1 to FR-8.4, FR-8.6, FR-8.7, FR-8.11 | FR-8.5 | FR-8.8 to FR-8.10 |
+| 7. Audit trail and reports | FR-7.1 to FR-7.7 | - | - |
+| 8. Group and access management | FR-8.1 to FR-8.4, FR-8.6 to FR-8.8, FR-8.10, FR-8.11 | FR-8.5 (each service checks role permissions; the `canPerformAction()` placeholder is not implemented), FR-8.9 (the owner always stays an administrator; the `assertNotLastAdministrator()` placeholder is not implemented) | - |
 | Authentication and password reset | Login, registration, Google login, JWT, password reset, logout | - | - |

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
+import accessService from '../../services/accessService'
+import authService from '../../services/authservice'
 import complianceService, {
   type ComplianceCheckRunItem,
   type ComplianceRuleItem,
@@ -20,6 +22,7 @@ function useComplianceCheckResults() {
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isLoadingInForce, setIsLoadingInForce] = useState(false)
+  const [canRerun, setCanRerun] = useState(false)
   const [pendingRunId, setPendingRunId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -48,6 +51,26 @@ function useComplianceCheckResults() {
           setIsLoading(false)
         }
       })
+
+    return () => {
+      isMounted = false
+    }
+  }, [documentId])
+
+  useEffect(() => {
+    if (!documentId) {
+      return
+    }
+
+    let isMounted = true
+    const userId = authService.getCurrentUser()?.id
+    accessService.getDocumentUsers(documentId)
+      .then((users) => {
+        if (isMounted) {
+          setCanRerun(users.some((user) => user.userId === userId && user.permissions.includes('COMMENT')))
+        }
+      })
+      .catch(() => undefined) // Without the user's permissions the page is read-only.
 
     return () => {
       isMounted = false
@@ -128,6 +151,7 @@ function useComplianceCheckResults() {
   return {
     activeTab,
     at,
+    canRerun,
     error: !documentId ? 'A document is required to view compliance results.' : error,
     histories,
     inForce,

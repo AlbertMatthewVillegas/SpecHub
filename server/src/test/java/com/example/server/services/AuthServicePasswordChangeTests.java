@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.entities.RevokedAccessToken;
 import com.example.server.entities.User;
 import com.example.server.repositories.RevokedAccessTokenRepository;
@@ -28,6 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServicePasswordChangeTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private UserRepository users;
 	@Mock
@@ -45,7 +48,7 @@ class AuthServicePasswordChangeTests {
 	@BeforeEach
 	void setUp() {
 		authService = new AuthService(
-				users, revokedTokens, passwordEncoder, jwtTokenService, passwordResetService);
+				users, revokedTokens, passwordEncoder, jwtTokenService, passwordResetService, auditLog);
 		user = new User();
 		user.setId(UUID.randomUUID());
 		user.setPasswordHash("old-hash");

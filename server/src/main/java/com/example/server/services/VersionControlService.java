@@ -22,11 +22,14 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentBlock;
 import com.example.server.entities.Tag;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.ChangeRequestStatus;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.User;
@@ -88,6 +91,7 @@ public class VersionControlService {
 	private final AccessService accessService;
 	private final ComplianceService complianceService;
 	private final MergeGateEvaluator mergeGates;
+	private final AuditLog auditLog;
 
 	public VersionControlService(
 			BranchRepository branches,
@@ -100,7 +104,8 @@ public class VersionControlService {
 			TagRepository tags,
 			AccessService accessService,
 			ComplianceService complianceService,
-			MergeGateEvaluator mergeGates) {
+			MergeGateEvaluator mergeGates,
+			AuditLog auditLog) {
 		this.branches = branches;
 		this.commits = commits;
 		this.blocks = blocks;
@@ -112,6 +117,7 @@ public class VersionControlService {
 		this.accessService = accessService;
 		this.complianceService = complianceService;
 		this.mergeGates = mergeGates;
+		this.auditLog = auditLog;
 	}
 
 	/** FR-2.1 (Must): Save document state as a commit. */
@@ -266,7 +272,20 @@ public class VersionControlService {
 		complianceService.runChecksOnCommit(actorId, commit.getId());
 		complianceService.runChecksForChangeRequestsOnBranch(actorId, branch.getId());
 		mergeGates.invalidateForNewCommit(branch.getId());
+		// Merges are recorded by the change request that makes them.
+		if (requiredPermission != Permission.MERGE) {
+			boolean isRestore = restoredFromCommitId != null;
+			auditLog.record(AuditEvent.of(actorId, isRestore ? AuditAction.RESTORE : AuditAction.COMMIT, branch.getDocumentId(),
+							(isRestore ? "Restored an earlier version on " : "Saved a version on ") + quoted(branch.getName()) + ": " + rationale)
+					.commit(commit.getId())
+					.target("BRANCH", branch.getId())
+					.detail("restoredFromCommitId", restoredFromCommitId));
+		}
 		return CommitResponse.from(commit);
+	}
+
+	private static String quoted(String name) {
+		return "\"" + name + "\"";
 	}
 
 	/** SHA-256 over the blocks' own hashes, in order; an empty document hashes like the empty string. */
@@ -366,6 +385,9 @@ public class VersionControlService {
 		branch.setCreatedById(actorId);
 		branch.setCreatedAt(Instant.now());
 		branch.setDeleted(false);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.BRANCH_CREATE, documentId, "Created the branch " + quoted(name))
+				.commit(start.getId())
+				.target("BRANCH", branch.getId()));
 		return BranchResponse.from(branches.save(branch), document.getDefaultBranchId());
 	}
 
@@ -401,6 +423,9 @@ public class VersionControlService {
 		if (taken) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "A branch named \"" + name + "\" already exists");
 		}
+		auditLog.record(AuditEvent.of(actorId, AuditAction.BRANCH_RENAME, document.getId(),
+						"Renamed the branch " + quoted(branch.getName()) + " to " + quoted(name))
+				.target("BRANCH", branch.getId()));
 		branch.setName(name);
 		return BranchResponse.from(branches.save(branch), document.getDefaultBranchId());
 	}
@@ -431,6 +456,10 @@ public class VersionControlService {
 		}
 		branch.setDeleted(true);
 		branches.save(branch);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.BRANCH_DELETE, document.getId(),
+						"Deleted the branch " + quoted(branch.getName()))
+				.commit(branch.getHeadCommitId())
+				.target("BRANCH", branch.getId()));
 	}
 
 	/**
@@ -461,6 +490,9 @@ public class VersionControlService {
 		tag.setCreatedById(actorId);
 		tag.setCreatedAt(Instant.now());
 		Tag saved = tags.save(tag);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.TAG, document.getId(), "Tagged a version as " + quoted(name))
+				.commit(commit.getId())
+				.target("TAG", tag.getId()));
 		return TagResponse.from(saved, userNames(List.of(actorId)).get(actorId));
 	}
 
@@ -489,6 +521,9 @@ public class VersionControlService {
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tag not found"));
 		requireTagPermission(actorId, tag.getDocumentId());
 		tags.delete(tag);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.TAG, tag.getDocumentId(), "Removed the tag " + quoted(tag.getName()))
+				.commit(tag.getCommitId())
+				.target("TAG", tag.getId()));
 	}
 
 	private void requireTagPermission(UUID actorId, UUID documentId) {
@@ -781,6 +816,10 @@ public class VersionControlService {
 		document.setApprovedById(actorId);
 		document.setApprovedAt(Instant.now());
 		documents.save(document);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.SET_APPROVED_VERSION, document.getId(),
+						"Made a version the approved version: " + commit.getRationale())
+				.commit(commit.getId())
+				.detail("replacedCommitId", previousId));
 		return toApprovedVersion(document);
 	}
 
@@ -844,6 +883,18 @@ public class VersionControlService {
 				document.getApprovedById(),
 				document.getApprovedById() == null ? null : names.get(document.getApprovedById()),
 				document.getApprovedAt());
+	}
+
+	/** Every version that led to this one, itself included, newest first. The caller checks access. */
+	List<Commit> historyOf(UUID documentId, UUID commitId) {
+		Map<UUID, Commit> byId = commits.findAllByDocumentId(documentId).stream()
+				.collect(Collectors.toMap(Commit::getId, Function.identity()));
+		return reachableFrom(commitId, byId).stream()
+				.map(byId::get)
+				.filter(Objects::nonNull)
+				.sorted(Comparator.comparing(Commit::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+						.thenComparing(Commit::getId))
+				.toList();
 	}
 
 	/** Every commit reachable from {@code headCommitId} through parents, including itself. */

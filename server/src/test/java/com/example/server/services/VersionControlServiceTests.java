@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
 import com.example.server.entities.DocumentBlock;
@@ -30,6 +31,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class VersionControlServiceTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private BranchRepository branches;
 	@Mock
@@ -57,7 +60,7 @@ class VersionControlServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates, auditLog);
 	}
 
 	@Test

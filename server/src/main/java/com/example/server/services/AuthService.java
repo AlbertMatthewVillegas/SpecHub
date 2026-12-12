@@ -7,7 +7,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.auth.dto.AuthResponse;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.RevokedAccessToken;
 import com.example.server.entities.User;
 import com.example.server.repositories.RevokedAccessTokenRepository;
@@ -29,18 +32,21 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final PasswordResetService passwordResetService;
+	private final AuditLog auditLog;
 
 	public AuthService(
 			UserRepository users,
 			RevokedAccessTokenRepository revokedTokens,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService,
-			PasswordResetService passwordResetService) {
+			PasswordResetService passwordResetService,
+			AuditLog auditLog) {
 		this.users = users;
 		this.revokedTokens = revokedTokens;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.passwordResetService = passwordResetService;
+		this.auditLog = auditLog;
 	}
 
 	public AuthResponse login(String email, String password) {
@@ -49,11 +55,15 @@ public class AuthService {
 				.orElseThrow(AuthService::invalidCredentials);
 		if (!user.isActive() || user.getPasswordHash() == null
 				|| password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+			auditLog.recordNow(AuditEvent.of(user.getId(), AuditAction.SIGN_IN, null, "Password sign-in refused")
+					.result(AuditEvent.FAILED));
 			throw invalidCredentials();
 		}
 
 		user.setLastLoginAt(Instant.now());
-		return createAuthResponse(users.save(user));
+		User savedUser = users.save(user);
+		auditLog.record(AuditEvent.of(savedUser.getId(), AuditAction.SIGN_IN, null, "Signed in with a password"));
+		return createAuthResponse(savedUser);
 	}
 
 	/**
@@ -85,7 +95,9 @@ public class AuthService {
 		user.setLastLoginAt(now);
 
 		try {
-			return Optional.of(createAuthResponse(users.save(user)));
+			User savedUser = users.save(user);
+			auditLog.record(AuditEvent.of(savedUser.getId(), AuditAction.SIGN_IN, null, "Created an account and signed in"));
+			return Optional.of(createAuthResponse(savedUser));
 		} catch (DataIntegrityViolationException exception) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"An account already exists for this email", exception);

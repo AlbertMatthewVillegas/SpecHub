@@ -3,6 +3,7 @@ package com.example.server.controllers;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.audit.Audited;
 import com.example.server.documents.dto.AutosaveDraftRequest;
 import com.example.server.documents.dto.CommentResponse;
 import com.example.server.documents.dto.CreateCommentRequest;
@@ -19,6 +20,7 @@ import com.example.server.documents.dto.RenumberClausesResponse;
 import com.example.server.documents.dto.ReplyToCommentRequest;
 import com.example.server.documents.dto.ResolveCommentRequest;
 import com.example.server.documents.dto.UpdateDocumentBlocksRequest;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.services.DocumentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +68,7 @@ public class DocumentController {
 	}
 
 	@PutMapping("/{documentId}/blocks")
+	@Audited(AuditAction.COMMIT)
 	public DocumentContentResponse updateDocumentBlocks(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -74,6 +77,7 @@ public class DocumentController {
 	}
 
 	@PostMapping("/{documentId}/clauses/renumber")
+	@Audited(AuditAction.COMMIT)
 	public RenumberClausesResponse renumberClauses(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -117,6 +121,7 @@ public class DocumentController {
 	}
 
 	@PutMapping("/{documentId}/drafts")
+	@Audited(AuditAction.EDIT)
 	public DraftResponse autosaveDraft(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -145,6 +150,7 @@ public class DocumentController {
 
 	@PostMapping("/{documentId}/import")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.EDIT)
 	public ImportDocumentResponse importDocument(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
@@ -153,6 +159,7 @@ public class DocumentController {
 	}
 
 	@PostMapping("/{documentId}/export")
+	@Audited(AuditAction.EXPORT)
 	public ExportDocumentResponse exportDocument(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,

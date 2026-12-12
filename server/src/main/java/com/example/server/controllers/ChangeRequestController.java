@@ -3,6 +3,7 @@ package com.example.server.controllers;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.audit.Audited;
 import com.example.server.change_requests.dto.ChangeRequestCommentResponse;
 import com.example.server.change_requests.dto.ChangeRequestDetailResponse;
 import com.example.server.change_requests.dto.ChangeRequestResponse;
@@ -13,6 +14,7 @@ import com.example.server.change_requests.dto.CreateChangeRequestRequest;
 import com.example.server.change_requests.dto.MergeChangeRequestRequest;
 import com.example.server.change_requests.dto.MergeStatusResponse;
 import com.example.server.change_requests.dto.ResolveConflictRequest;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.ChangeRequestStatus;
 import com.example.server.services.ChangeRequestService;
 import org.springframework.http.HttpStatus;
@@ -37,6 +39,7 @@ public class ChangeRequestController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.CHANGE_REQUEST_OPEN)
 	public ChangeRequestResponse createChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody CreateChangeRequestRequest request) {
@@ -89,6 +92,7 @@ public class ChangeRequestController {
 	}
 
 	@PostMapping("/{changeRequestId}/merge")
+	@Audited(AuditAction.MERGE)
 	public ChangeRequestDetailResponse mergeChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
@@ -106,6 +110,7 @@ public class ChangeRequestController {
 	}
 
 	@PostMapping("/{changeRequestId}/reject")
+	@Audited(AuditAction.CHANGE_REQUEST_CLOSE)
 	public ChangeRequestDetailResponse rejectChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
@@ -114,6 +119,7 @@ public class ChangeRequestController {
 	}
 
 	@PostMapping("/{changeRequestId}/withdraw")
+	@Audited(AuditAction.CHANGE_REQUEST_CLOSE)
 	public ChangeRequestDetailResponse withdrawChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,

@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.documents.dto.AutosaveDraftRequest;
 import com.example.server.documents.dto.CommentResponse;
 import com.example.server.documents.dto.CreateCommentRequest;
@@ -74,6 +75,8 @@ import org.springframework.web.server.ResponseStatusException;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class DocumentEditingServiceTests {
 	@Mock
+	private AuditLog auditLog;
+	@Mock
 	private DocumentRepository documents;
 	@Mock
 	private BranchRepository branches;
@@ -112,7 +115,7 @@ class DocumentEditingServiceTests {
 	void setUp() {
 		service = new DocumentService(
 				documents, branches, commits, memberships, roleAssignments, complianceService,
-				blocks, comments, drafts, importExportRecords, users, accessService, versionControl);
+				blocks, comments, drafts, importExportRecords, users, accessService, versionControl, auditLog);
 		document = new Document();
 		document.setId(documentId);
 		document.setTitle("Supplier: Quality / Spec");

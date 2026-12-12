@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.change_requests.dto.ChangeRequestCommentResponse;
 import com.example.server.change_requests.dto.ChangeRequestDetailResponse;
 import com.example.server.change_requests.dto.ChangeRequestResponse;
@@ -33,6 +35,7 @@ import com.example.server.entities.ChangeRequest;
 import com.example.server.entities.ChangeRequestComment;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentBlock;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.DocumentBlockType;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.MergeConflict;
@@ -83,6 +86,7 @@ public class ChangeRequestService {
 	private final AccessService accessService;
 	private final ComplianceService complianceService;
 	private final VersionControlService versionControl;
+	private final AuditLog auditLog;
 
 	public ChangeRequestService(
 			BranchRepository branches,
@@ -97,7 +101,8 @@ public class ChangeRequestService {
 			MergeGateEvaluator mergeGates,
 			AccessService accessService,
 			ComplianceService complianceService,
-			VersionControlService versionControl) {
+			VersionControlService versionControl,
+			AuditLog auditLog) {
 		this.branches = branches;
 		this.changeRequests = changeRequests;
 		this.conflicts = conflicts;
@@ -111,6 +116,7 @@ public class ChangeRequestService {
 		this.accessService = accessService;
 		this.complianceService = complianceService;
 		this.versionControl = versionControl;
+		this.auditLog = auditLog;
 	}
 
 	/**
@@ -140,7 +146,8 @@ public class ChangeRequestService {
 		if (source.getId().equals(target.getId())) {
 			throw badRequest("Source and target branches must be different");
 		}
-		accessService.requireDocumentAccess(actorId, source.getDocumentId());
+		// Every role but Auditor may comment, and auditors only read (FR-7.7).
+		accessService.requireDocumentPermission(actorId, source.getDocumentId(), Permission.COMMENT);
 		boolean duplicate = changeRequests.findAllBySourceBranchIdAndStatus(source.getId(), ChangeRequestStatus.OPEN).stream()
 				.anyMatch(open -> target.getId().equals(open.getTargetBranchId()));
 		if (duplicate) {
@@ -166,6 +173,10 @@ public class ChangeRequestService {
 		changeRequest.setCreatedAt(now);
 		changeRequest.setUpdatedAt(now);
 		ChangeRequest saved = changeRequests.save(changeRequest);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.CHANGE_REQUEST_OPEN, source.getDocumentId(),
+						"Opened the change request \"" + title + "\" from \"" + source.getName() + "\" to \"" + target.getName() + "\"")
+				.commit(source.getHeadCommitId())
+				.target("CHANGE_REQUEST", changeRequest.getId()));
 		complianceService.runChecksOnChangeRequest(actorId, saved.getId());
 		return ChangeRequestResponse.from(saved);
 	}
@@ -433,6 +444,17 @@ public class ChangeRequestService {
 		changeRequest.setClosingComment(comment);
 		changeRequest.setUpdatedAt(now);
 		changeRequests.save(changeRequest);
+		boolean merged = outcome == ChangeRequestStatus.MERGED;
+		String action = switch (outcome) {
+			case MERGED -> "Merged";
+			case REJECTED -> "Rejected";
+			default -> "Withdrew";
+		};
+		auditLog.record(AuditEvent.of(actorId, merged ? AuditAction.MERGE : AuditAction.CHANGE_REQUEST_CLOSE,
+						changeRequest.getDocumentId(), action + " the change request \"" + changeRequest.getTitle() + "\"")
+				.commit(merged ? changeRequest.getMergedCommitId() : changeRequest.getClosedSourceHeadCommitId())
+				.target("CHANGE_REQUEST", changeRequest.getId())
+				.detail("comment", comment));
 	}
 
 	private static void recordHeads(ChangeRequest changeRequest, MergePlan plan) {

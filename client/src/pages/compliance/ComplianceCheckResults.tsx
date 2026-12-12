@@ -34,6 +34,7 @@ function ComplianceCheckResults() {
         <ComplianceCheckResultsContent
           activeTab={state.activeTab}
           at={state.at}
+          canRerun={state.canRerun}
           error={state.error}
           histories={state.histories}
           inForce={state.inForce}

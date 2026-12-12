@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.compliance.dto.ComplianceCheckResultResponse;
 import com.example.server.compliance.dto.ComplianceCheckRunResponse;
 import com.example.server.compliance.dto.ComplianceRuleRequest;
@@ -40,10 +42,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import static com.example.server.entities.EntityEnums.AuditAction;
 import static com.example.server.entities.EntityEnums.ChangeRequestStatus;
 import static com.example.server.entities.EntityEnums.CheckResultStatus;
 import static com.example.server.entities.EntityEnums.CheckTrigger;
 import static com.example.server.entities.EntityEnums.DocumentBlockType;
+import static com.example.server.entities.EntityEnums.Permission;
 import static com.example.server.entities.EntityEnums.RuleSeverity;
 import static com.example.server.entities.EntityEnums.RuleType;
 
@@ -68,6 +72,7 @@ public class ComplianceService {
 	private final ChangeRequestRepository changeRequests;
 	private final BranchRepository branches;
 	private final AccessService accessService;
+	private final AuditLog auditLog;
 
 	public ComplianceService(
 			ComplianceRuleRepository rules,
@@ -78,7 +83,8 @@ public class ComplianceService {
 			CommitRepository commits,
 			ChangeRequestRepository changeRequests,
 			BranchRepository branches,
-			AccessService accessService) {
+			AccessService accessService,
+			AuditLog auditLog) {
 		this.rules = rules;
 		this.versions = versions;
 		this.runs = runs;
@@ -88,6 +94,7 @@ public class ComplianceService {
 		this.changeRequests = changeRequests;
 		this.branches = branches;
 		this.accessService = accessService;
+		this.auditLog = auditLog;
 	}
 
 	@Transactional(readOnly = true)
@@ -128,6 +135,7 @@ public class ComplianceService {
 
 		ComplianceRuleVersion version = createVersion(rule, validated, 1, true, actorId, now);
 		versions.save(version);
+		auditRuleChange(actorId, rule, version, "Created");
 		return toRuleResponse(rules.save(rule), version);
 	}
 
@@ -155,6 +163,7 @@ public class ComplianceService {
 				actorId,
 				Instant.now());
 		versions.save(next);
+		auditRuleChange(actorId, rule, next, "Changed");
 		return toRuleResponse(rules.save(rule), next);
 	}
 
@@ -190,7 +199,17 @@ public class ComplianceService {
 				actorId,
 				Instant.now());
 		versions.save(next);
+		auditRuleChange(actorId, rule, next, request.enabled() ? "Enabled" : "Disabled");
 		return toRuleResponse(rules.save(rule), next);
+	}
+
+	private void auditRuleChange(UUID actorId, ComplianceRule rule, ComplianceRuleVersion version, String change) {
+		auditLog.record(AuditEvent.of(actorId, AuditAction.RULE_CHANGE, rule.getDocumentId(),
+						change + " the compliance rule \"" + version.getName() + "\"")
+				.target("COMPLIANCE_RULE", rule.getId())
+				.detail("ruleVersion", version.getVersionNumber())
+				.detail("type", version.getType())
+				.detail("severity", version.getSeverity()));
 	}
 
 	@Transactional(readOnly = true)
@@ -272,7 +291,8 @@ public class ComplianceService {
 
 	@Transactional
 	public ComplianceCheckRunResponse rerunChecks(UUID actorId, UUID documentId, UUID runId) {
-		accessService.requireDocumentAccess(actorId, documentId);
+		// Every role but Auditor may comment, and auditors only read (FR-7.7).
+		accessService.requireDocumentPermission(actorId, documentId, Permission.COMMENT);
 		ComplianceCheckRun original = runs.findByIdAndDocumentId(runId, documentId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compliance check run not found"));
 		if (original.getChangeRequestId() != null) {

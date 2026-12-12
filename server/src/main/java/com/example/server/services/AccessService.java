@@ -15,18 +15,26 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.example.server.access.dto.AccessRequestResponse;
 import com.example.server.access.dto.AddGroupMemberRequest;
 import com.example.server.access.dto.BranchProtectionResponse;
 import com.example.server.access.dto.CreateGroupRequest;
+import com.example.server.access.dto.AccessRequestDecisionRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
+import com.example.server.access.dto.OwnAccessResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.AccessRequestCreateRequest;
 import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.access.dto.SetGroupRoleRequest;
+import com.example.server.audit.AuditContext;
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.documents.dto.DocumentResponse;
+import com.example.server.entities.AccessRequest;
 import com.example.server.entities.Branch;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
@@ -35,6 +43,7 @@ import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
 import com.example.server.entities.RolePermission;
 import com.example.server.entities.User;
+import com.example.server.repositories.AccessRequestRepository;
 import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.DocumentRepository;
@@ -49,6 +58,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import static com.example.server.entities.EntityEnums.AccessRequestStatus;
+import static com.example.server.entities.EntityEnums.AuditAction;
 import static com.example.server.entities.EntityEnums.Permission;
 import static com.example.server.entities.EntityEnums.Role;
 
@@ -67,6 +78,8 @@ public class AccessService {
 	private final BranchProtectionRepository branchProtections;
 	private final UserRepository users;
 	private final BranchRepository branches;
+	private final AccessRequestRepository accessRequests;
+	private final AuditLog auditLog;
 
 	public AccessService(
 			GroupRepository groups,
@@ -76,7 +89,9 @@ public class AccessService {
 			RolePermissionRepository rolePermissions,
 			BranchProtectionRepository branchProtections,
 			UserRepository users,
-			BranchRepository branches) {
+			BranchRepository branches,
+			AccessRequestRepository accessRequests,
+			AuditLog auditLog) {
 		this.groups = groups;
 		this.documents = documents;
 		this.memberships = memberships;
@@ -85,6 +100,8 @@ public class AccessService {
 		this.branchProtections = branchProtections;
 		this.users = users;
 		this.branches = branches;
+		this.accessRequests = accessRequests;
+		this.auditLog = auditLog;
 	}
 
 	/** FR-6.7 (Must): Authorize an action by user role. */
@@ -118,7 +135,10 @@ public class AccessService {
 		group.setDescription(description);
 		group.setCreatedById(createdById);
 		group.setCreatedAt(Instant.now());
-		return GroupResponse.from(groups.save(group), null);
+		Group saved = groups.save(group);
+		auditAccessChange(createdById, AuditAction.GROUP_CHANGE, documentId, "Created the group \"" + name + "\"",
+				"GROUP", group.getId());
+		return GroupResponse.from(saved, null);
 	}
 
 	@Transactional(readOnly = true)
@@ -346,21 +366,51 @@ public class AccessService {
 
 		roleAssignments.deleteAllByDocumentIdAndUserId(documentId, targetUserId);
 		if (request.role() != null) {
-			DocumentRoleAssignment assignment = new DocumentRoleAssignment();
-			assignment.setId(UUID.randomUUID());
-			assignment.setDocumentId(documentId);
-			assignment.setRole(request.role());
-			assignment.setUserId(targetUser.getId());
-			assignment.setGrantedById(actorId);
-			assignment.setGrantedAt(Instant.now());
-			roleAssignments.save(assignment);
+			grantUserRole(actorId, documentId, targetUserId, request.role());
 		}
+		auditAccessChange(actorId, AuditAction.ROLE_CHANGE, documentId, request.role() == null
+				? "Removed the direct role of " + targetUser.getEmail()
+				: "Gave " + targetUser.getEmail() + " the role " + request.role(), "USER", targetUserId);
 
 		return getDocumentUsers(actorId, documentId).stream()
 				.filter(user -> user.userId().equals(targetUserId))
 				.findFirst()
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
 						"Updated document member could not be loaded"));
+	}
+
+	private void grantUserRole(UUID actorId, UUID documentId, UUID userId, Role role) {
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setId(UUID.randomUUID());
+		assignment.setDocumentId(documentId);
+		assignment.setRole(role);
+		assignment.setUserId(userId);
+		assignment.setGrantedById(actorId);
+		assignment.setGrantedAt(Instant.now());
+		roleAssignments.save(assignment);
+	}
+
+	/**
+	 * FR-8.4 (Must): Takes a user's direct role away, which ends the access of someone in none of the document's groups,
+	 * such as a user whose access request was approved. Administrators only; the owner keeps their access.
+	 */
+	@Transactional
+	public void removeDocumentUserRole(UUID actorId, UUID documentId, UUID targetUserId) {
+		requireDocumentAdministrator(actorId, documentId);
+		if (documents.existsByIdAndOwnerId(documentId, targetUserId)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The document owner's role cannot be changed");
+		}
+		if (!hasDirectRole(documentId, targetUserId)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document member not found");
+		}
+		roleAssignments.deleteAllByDocumentIdAndUserId(documentId, targetUserId);
+		auditAccessChange(actorId, AuditAction.ROLE_CHANGE, documentId,
+				"Removed the direct role of " + String.join(", ", emailsOf(List.of(targetUserId))), "USER", targetUserId);
+	}
+
+	private boolean hasDirectRole(UUID documentId, UUID userId) {
+		return roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId).stream()
+				.anyMatch(assignment -> userId.equals(assignment.getUserId()));
 	}
 
 	/** FR-8.1 (Must): Rename a user group. */
@@ -374,7 +424,10 @@ public class AccessService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New group name is required");
 		}
 		Group group = requireAdministratorGroup(createdById, documentId, groupId);
+		String previousName = group.getName();
 		group.setName(validateGroupName(request.name()));
+		auditAccessChange(createdById, AuditAction.GROUP_CHANGE, documentId,
+				"Renamed the group \"" + previousName + "\" to \"" + group.getName() + "\"", "GROUP", groupId);
 		return GroupResponse.from(groups.save(group), groupRoles(documentId).get(groupId));
 	}
 
@@ -400,6 +453,9 @@ public class AccessService {
 			assignment.setGrantedAt(Instant.now());
 			roleAssignments.save(assignment);
 		}
+		auditAccessChange(actorId, AuditAction.ROLE_CHANGE, documentId, request.role() == null
+				? "Removed the role of the group \"" + group.getName() + "\""
+				: "Gave the group \"" + group.getName() + "\" the role " + request.role(), "GROUP", groupId);
 		return GroupResponse.from(group, request.role());
 	}
 
@@ -407,10 +463,24 @@ public class AccessService {
 	@Transactional
 	public void deleteGroup(UUID createdById, UUID documentId, UUID groupId) {
 		Group group = requireAdministratorGroup(createdById, documentId, groupId);
+		// Its members and role go with it, so they are recorded here.
+		Role role = groupRoles(documentId).get(groupId);
+		List<String> members = emailsOf(memberships.findAllByGroupIdOrderByAddedAtAsc(groupId).stream()
+				.map(GroupMembership::getUserId)
+				.toList());
+		auditLog.record(AuditEvent.of(createdById, AuditAction.GROUP_CHANGE, documentId,
+						"Deleted the group \"" + group.getName() + "\"")
+				.target("GROUP", groupId)
+				.detail("role", role)
+				.detail("members", members.isEmpty() ? null : String.join(", ", members)));
 		memberships.deleteAllByGroupId(groupId);
 		roleAssignments.deleteAllByGroupId(groupId);
 		removeGroupFromBranchProtections(groupId, createdById);
 		groups.delete(group);
+	}
+
+	private List<String> emailsOf(List<UUID> userIds) {
+		return users.findAllById(userIds).stream().map(User::getEmail).sorted().toList();
 	}
 
 	private void removeGroupFromBranchProtections(UUID groupId, UUID updatedById) {
@@ -452,31 +522,35 @@ public class AccessService {
 	 * Being in one of the document's groups is not enough if neither the user nor the group has a role.
 	 */
 	private void requireDocumentAccessInternal(UUID userId, UUID documentId) {
+		AuditContext.setDocument(documentId);
+		if (!hasDocumentAccess(userId, documentId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required");
+		}
+	}
+
+	private boolean hasDocumentAccess(UUID userId, UUID documentId) {
 		requireAuthenticated(userId);
 		if (documentId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
 		}
 		if (documents.existsByIdAndOwnerId(documentId, userId)) {
-			return;
+			return true;
 		}
 		documents.findById(documentId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
 		List<DocumentRoleAssignment> assignments = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId);
 		if (assignments.stream().anyMatch(assignment -> userId.equals(assignment.getUserId()))) {
-			return;
+			return true;
 		}
 
 		Set<UUID> documentGroupIds = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
 				.stream()
 				.map(Group::getId)
 				.collect(Collectors.toSet());
-		boolean hasGroupRole = assignments.stream()
+		return assignments.stream()
 				.anyMatch(assignment -> assignment.getGroupId() != null
 						&& documentGroupIds.contains(assignment.getGroupId())
 						&& memberships.existsByGroupIdAndUserId(assignment.getGroupId(), userId));
-		if (!hasGroupRole) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required");
-		}
 	}
 
 	private static boolean isComplianceManagerRole(Role role) {
@@ -485,6 +559,7 @@ public class AccessService {
 
 	/** Requires the document's owner, or the ADMINISTRATOR role directly or through a group. */
 	void requireDocumentAdministrator(UUID userId, UUID documentId) {
+		AuditContext.setDocument(documentId);
 		requireAuthenticated(userId);
 		if (documentId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
@@ -564,7 +639,10 @@ public class AccessService {
 		membership.setUserId(user.getId());
 		membership.setAddedById(addedById);
 		membership.setAddedAt(Instant.now());
-		return GroupMemberResponse.from(memberships.save(membership), user);
+		GroupMembership saved = memberships.save(membership);
+		auditAccessChange(addedById, AuditAction.MEMBERSHIP_CHANGE, documentId,
+				"Added " + user.getEmail() + " to the group \"" + group.getName() + "\"", "USER", user.getId());
+		return GroupMemberResponse.from(saved, user);
 	}
 
 	/** FR-8.2 (Must): Remove a group member. */
@@ -625,6 +703,8 @@ public class AccessService {
 		GroupMembership membership = memberships.findByGroupIdAndUserId(group.getId(), memberId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Group member not found"));
 		memberships.delete(membership);
+		auditAccessChange(actorId, AuditAction.MEMBERSHIP_CHANGE, documentId, "Removed "
+				+ String.join(", ", emailsOf(List.of(memberId))) + " from the group \"" + group.getName() + "\"", "USER", memberId);
 	}
 
 	/** FR-8.3 (Must): Ensure the user has access to a document. */
@@ -659,6 +739,11 @@ public class AccessService {
 		protection.setUpdatedById(actorId);
 		protection.setUpdatedAt(Instant.now());
 		branchProtections.save(protection);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.GATE_CHANGE, branch.getDocumentId(),
+						"Chose the groups that may approve and merge on the branch \"" + branch.getName() + "\"")
+				.target("BRANCH", branch.getId())
+				.detail("approverGroupIds", protection.getAllowedApproverGroupIds())
+				.detail("mergerGroupIds", protection.getAllowedMergerGroupIds()));
 		return new BranchProtectionResponse(branch.getId(),
 				protection.getAllowedApproverGroupIds(), protection.getAllowedMergerGroupIds());
 	}
@@ -677,20 +762,120 @@ public class AccessService {
 	public void resolveCombinedPermissions() {
 	}
 
-	/** FR-8.8 (Must): Audit an access change. */
-	public void auditAccessChange() {
+	/** FR-8.8 (Must): Record a group, membership or role change in the audit trail. */
+	private void auditAccessChange(
+			UUID actorId, AuditAction action, UUID documentId, String summary, String targetType, UUID targetId) {
+		auditLog.record(AuditEvent.of(actorId, action, documentId, summary).target(targetType, targetId));
 	}
 
 	/** FR-8.9 (Should): Ensure the last administrator cannot be removed or demoted. */
 	public void assertNotLastAdministrator() {
 	}
 
-	/** FR-8.10 (Could): Request document access. */
-	public void requestDocumentAccess() {
+	/** FR-8.10 (Could): Whether the user can open the document, and the state of their newest request for it. */
+	@Transactional(readOnly = true)
+	public OwnAccessResponse getOwnAccess(UUID actorId, UUID documentId) {
+		boolean hasAccess = hasDocumentAccess(actorId, documentId);
+		User user = users.findById(actorId).orElse(null);
+		return new OwnAccessResponse(hasAccess, accessRequests
+				.findFirstByDocumentIdAndRequesterIdOrderByCreatedAtDesc(documentId, actorId)
+				.map(request -> AccessRequestResponse.from(request, user))
+				.orElse(null));
 	}
 
-	/** FR-8.10 (Could): Approve or reject an access request. */
-	public void decideAccessRequest() {
+	/** FR-8.10 (Could): Ask the document's owner for a role on it. One request at a time, by users without access. */
+	@Transactional
+	public AccessRequestResponse requestDocumentAccess(
+			UUID actorId, UUID documentId, AccessRequestCreateRequest request) {
+		requireAuthenticated(actorId);
+		if (request == null || request.role() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the role you need");
+		}
+		// Locking the user makes simultaneous requests wait, so the second one finds the first.
+		User user = users.findByIdForUpdate(actorId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required"));
+		if (hasDocumentAccess(actorId, documentId)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have access to this document");
+		}
+		boolean pending = accessRequests.findFirstByDocumentIdAndRequesterIdOrderByCreatedAtDesc(documentId, actorId)
+				.filter(latest -> latest.getStatus() == AccessRequestStatus.PENDING)
+				.isPresent();
+		if (pending) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Your earlier request is still waiting for a decision");
+		}
+
+		AccessRequest accessRequest = new AccessRequest();
+		accessRequest.setId(UUID.randomUUID());
+		accessRequest.setDocumentId(documentId);
+		accessRequest.setRequesterId(actorId);
+		accessRequest.setRequestedRole(request.role());
+		accessRequest.setStatus(AccessRequestStatus.PENDING);
+		accessRequest.setCreatedAt(Instant.now());
+		AccessRequest saved = accessRequests.save(accessRequest);
+		auditAccessChange(actorId, AuditAction.ACCESS_REQUEST, documentId,
+				"Asked for the role " + request.role(), "ACCESS_REQUEST", saved.getId());
+		return AccessRequestResponse.from(saved, user);
+	}
+
+	/** FR-8.10 (Could): A document's access requests, those waiting first, then newest first. Owner only. */
+	@Transactional(readOnly = true)
+	public List<AccessRequestResponse> getAccessRequests(UUID actorId, UUID documentId) {
+		requireDocumentOwner(actorId, documentId);
+		List<AccessRequest> found = accessRequests.findAllByDocumentIdOrderByCreatedAtDesc(documentId);
+		Map<UUID, User> requesters = users.findAllById(found.stream().map(AccessRequest::getRequesterId).distinct().toList())
+				.stream()
+				.collect(Collectors.toMap(User::getId, user -> user));
+		return found.stream()
+				.sorted(Comparator.comparing(request -> request.getStatus() != AccessRequestStatus.PENDING))
+				.map(request -> AccessRequestResponse.from(request, requesters.get(request.getRequesterId())))
+				.toList();
+	}
+
+	/** FR-8.10 (Could): Approve a request, giving the user the role they asked for, or reject it. Owner only. */
+	@Transactional
+	public AccessRequestResponse decideAccessRequest(
+			UUID actorId, UUID documentId, UUID requestId, AccessRequestDecisionRequest request) {
+		requireDocumentOwner(actorId, documentId);
+		if (request == null || request.decision() == null || request.decision() == AccessRequestStatus.PENDING) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Approve or reject the request");
+		}
+		AccessRequest accessRequest = accessRequests.findByIdForUpdate(requestId)
+				.filter(found -> documentId.equals(found.getDocumentId()))
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Access request not found"));
+		if (accessRequest.getStatus() != AccessRequestStatus.PENDING) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided");
+		}
+		User requester = users.findById(accessRequest.getRequesterId())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+		boolean approved = request.decision() == AccessRequestStatus.APPROVED;
+		if (approved) {
+			if (!requester.isActive()) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "This user's account is inactive");
+			}
+			if (hasDirectRole(documentId, requester.getId())) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "This user was given a role since they asked");
+			}
+			grantUserRole(actorId, documentId, requester.getId(), accessRequest.getRequestedRole());
+		}
+		accessRequest.setStatus(request.decision());
+		accessRequest.setDecidedById(actorId);
+		accessRequest.setDecidedAt(Instant.now());
+		AccessRequest saved = accessRequests.save(accessRequest);
+		auditAccessChange(actorId, AuditAction.ACCESS_REQUEST, documentId, (approved ? "Approved" : "Rejected")
+				+ " the request of " + requester.getEmail() + " for the role " + accessRequest.getRequestedRole(),
+				"ACCESS_REQUEST", saved.getId());
+		if (approved) {
+			auditAccessChange(actorId, AuditAction.ROLE_CHANGE, documentId,
+					"Gave " + requester.getEmail() + " the role " + accessRequest.getRequestedRole(), "USER", requester.getId());
+		}
+		return AccessRequestResponse.from(saved, requester);
+	}
+
+	private void requireDocumentOwner(UUID actorId, UUID documentId) {
+		requireDocumentAccess(actorId, documentId);
+		if (!documents.existsByIdAndOwnerId(documentId, actorId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the document's owner can decide access requests");
+		}
 	}
 
 	/** FR-8.11 (Must): Get a user's effective permissions on a document. */

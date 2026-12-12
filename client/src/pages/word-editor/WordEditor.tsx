@@ -20,6 +20,7 @@ import {
 import type { EditorState, LexicalEditor } from 'lexical'
 import authService from '../../services/authservice'
 import ProposeChangesDialog from '../change-requests/ProposeChangesDialog'
+import RequestDocumentAccessForm from '../documents/components/RequestDocumentAccessForm'
 import CommentsPanel from './comments/CommentsPanel'
 import useDocumentComments, { toThreads } from './comments/useDocumentComments'
 import CompliancePanel from './compliance/CompliancePanel'
@@ -462,6 +463,7 @@ function WordEditorWorkspace({
       {status === 'error' && (
         <p className="border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-800" role="alert">{loadError}</p>
       )}
+      {status === 'error' && <RequestDocumentAccessForm documentId={documentId} />}
       {isViewingVersion && status !== 'loading' && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#547462]/30 bg-[#eef3ea] px-5 py-2.5 text-sm text-[#26443c]" role="status">
           <p className="flex min-w-0 items-center gap-2">

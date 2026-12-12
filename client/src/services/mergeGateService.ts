@@ -84,6 +84,7 @@ export interface MergeGateStatus {
   cannotDecideReason: string | null
   canApprove: boolean
   canInvalidate: boolean
+  canRunChecks: boolean
   /** Set once the request is merged into the default branch. */
   mergedVersion: { commitId: UUID, isApproved: boolean, approvedCommitId: UUID | null, canSetApproved: boolean } | null
 }

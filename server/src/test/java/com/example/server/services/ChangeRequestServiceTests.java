@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.change_requests.dto.CloseChangeRequestRequest;
 import com.example.server.change_requests.dto.CreateChangeRequestCommentRequest;
 import com.example.server.change_requests.dto.CreateChangeRequestRequest;
@@ -60,6 +61,8 @@ import org.springframework.web.server.ResponseStatusException;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ChangeRequestServiceTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private BranchRepository branches;
 	@Mock
@@ -102,7 +105,7 @@ class ChangeRequestServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new ChangeRequestService(branches, changeRequests, conflictRepository, commentRepository, blocks, commits,
-				documents, users, complianceRuns, mergeGates, accessService, complianceService, versionControl);
+				documents, users, complianceRuns, mergeGates, accessService, complianceService, versionControl, auditLog);
 		when(mergeGates.mayMergeInto(any(), any())).thenReturn(true);
 		source = branch("supplier-review", sourceHead);
 		target = branch("main", targetHead);

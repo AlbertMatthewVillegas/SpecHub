@@ -17,6 +17,7 @@ import com.example.server.entities.EntityEnums.Role;
  * @param cannotDecideReason why the current user cannot approve or request changes, or null
  * @param canApprove whether an approval by the current user would add something
  * @param canInvalidate whether the current user may clear the recorded decisions
+ * @param canRunChecks whether the current user may run the compliance checks again
  */
 public record MergeGateStatusResponse(
 		UUID changeRequestId,
@@ -31,6 +32,7 @@ public record MergeGateStatusResponse(
 		String cannotDecideReason,
 		boolean canApprove,
 		boolean canInvalidate,
+		boolean canRunChecks,
 		MergedVersion mergedVersion) {
 
 	public enum CheckState {

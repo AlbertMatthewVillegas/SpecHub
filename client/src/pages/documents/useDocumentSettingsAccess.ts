@@ -61,6 +61,8 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
 
   return {
     canManage: currentUserAccess?.isOwner || currentUserAccess?.roles.includes('ADMINISTRATOR') || false,
+    canExportReports: currentUserAccess?.permissions.includes('EXPORT_REPORTS') ?? false,
+    isOwner: currentUserAccess?.isOwner ?? false,
     documentUsers,
     error: isCurrentAccess ? access.error : '',
     isLoading: !isCurrentAccess,

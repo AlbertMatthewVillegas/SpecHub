@@ -67,15 +67,23 @@ export interface DocumentAccessUser {
   isOwner: boolean;
 }
 
+/** A user's request for a role on a document, decided by its owner (FR-8.10). */
 export interface AccessRequest {
   id: UUID;
   documentId: UUID;
   requesterId: UUID;
+  requesterEmail: string | null;
+  requesterName: string | null;
   requestedRole: Role;
   status: AccessRequestStatus;
-  decidedById?: UUID; // document owner
-  decidedAt?: ISODateString;
   createdAt: ISODateString;
+  decidedAt: ISODateString | null;
+}
+
+/** Whether the current user can open a document, and their newest request for it. */
+export interface OwnAccess {
+  hasAccess: boolean;
+  request: AccessRequest | null;
 }
 
 /** Role → permitted actions. [inferred] backs FR-6.7 / FR-8.5 / FR-8.11. */

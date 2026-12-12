@@ -2,6 +2,8 @@ package com.example.server.controllers;
 
 import java.util.UUID;
 
+import com.example.server.audit.Audited;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.merge_gates.dto.ApprovalDecisionRequest;
 import com.example.server.merge_gates.dto.BranchProtectionRequest;
 import com.example.server.merge_gates.dto.BranchProtectionSettingsResponse;
@@ -36,6 +38,7 @@ public class MergeGateController {
 	}
 
 	@PutMapping("/branch-protection")
+	@Audited(AuditAction.GATE_CHANGE)
 	public BranchProtectionSettingsResponse protectBranch(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody BranchProtectionRequest request) {
@@ -43,6 +46,7 @@ public class MergeGateController {
 	}
 
 	@DeleteMapping("/branch-protection")
+	@Audited(AuditAction.GATE_CHANGE)
 	public BranchProtectionSettingsResponse unprotectBranch(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestParam UUID branchId) {
@@ -71,6 +75,7 @@ public class MergeGateController {
 	}
 
 	@PostMapping("/approvals")
+	@Audited(AuditAction.APPROVAL)
 	public MergeGateStatusResponse approveChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody ApprovalDecisionRequest request) {
@@ -78,6 +83,7 @@ public class MergeGateController {
 	}
 
 	@PostMapping("/approvals/reject")
+	@Audited(AuditAction.APPROVAL)
 	public MergeGateStatusResponse rejectApproval(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody ApprovalDecisionRequest request) {
@@ -85,6 +91,7 @@ public class MergeGateController {
 	}
 
 	@PostMapping("/approvals/invalidate")
+	@Audited(AuditAction.APPROVAL)
 	public MergeGateStatusResponse invalidateApprovals(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestParam UUID changeRequestId) {
@@ -92,6 +99,7 @@ public class MergeGateController {
 	}
 
 	@PutMapping("/approved-version")
+	@Audited(AuditAction.SET_APPROVED_VERSION)
 	public ApprovedVersionResponse setApprovedVersion(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody SetMergedVersionApprovedRequest request) {

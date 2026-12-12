@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditLog;
 import com.example.server.compliance.dto.ComplianceRuleRequest;
 import com.example.server.compliance.dto.DraftComplianceCheckRequest;
 import com.example.server.entities.ComplianceCheckResult;
@@ -30,6 +31,7 @@ import com.example.server.entities.DocumentBlock;
 import com.example.server.entities.EntityEnums.CheckResultStatus;
 import com.example.server.entities.EntityEnums.CheckTrigger;
 import com.example.server.entities.EntityEnums.DocumentBlockType;
+import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.EntityEnums.RuleSeverity;
 import com.example.server.entities.EntityEnums.RuleType;
 import com.example.server.repositories.BranchRepository;
@@ -51,6 +53,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class ComplianceServiceTests {
+	@Mock
+	private AuditLog auditLog;
 	@Mock
 	private ComplianceRuleRepository rules;
 	@Mock
@@ -75,7 +79,7 @@ class ComplianceServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new ComplianceService(
-				rules, versions, runs, results, blocks, commits, changeRequests, branches, accessService);
+				rules, versions, runs, results, blocks, commits, changeRequests, branches, accessService, auditLog);
 	}
 
 	@Test
@@ -297,7 +301,7 @@ class ComplianceServiceTests {
 				() -> service.rerunChecks(actorId, selectedDocumentId, foreignRunId));
 
 		assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
-		verify(accessService).requireDocumentAccess(actorId, selectedDocumentId);
+		verify(accessService).requireDocumentPermission(actorId, selectedDocumentId, Permission.COMMENT);
 		verify(runs, never()).save(any(ComplianceCheckRun.class));
 	}
 

@@ -1,4 +1,4 @@
-import type { DocumentAccessUser, Group, GroupMember, GroupUser } from '../entities/access'
+import type { AccessRequest, DocumentAccessUser, Group, GroupMember, GroupUser, OwnAccess } from '../entities/access'
 import type { Permission, Role } from '../entities/common'
 import authService from './authservice'
 
@@ -102,7 +102,43 @@ function isDocumentAccessUser(value: unknown): value is DocumentAccessUser {
     && typeof value.isOwner === 'boolean'
 }
 
+const requestStatuses = ['PENDING', 'APPROVED', 'REJECTED']
+
+function isAccessRequest(value: unknown): value is AccessRequest {
+  return typeof value === 'object'
+    && value !== null
+    && 'id' in value
+    && typeof value.id === 'string'
+    && 'requestedRole' in value
+    && roles.includes(value.requestedRole as Role)
+    && 'status' in value
+    && requestStatuses.includes(value.status as string)
+    && 'createdAt' in value
+    && typeof value.createdAt === 'string'
+}
+
+const errorMessages: Record<string, Partial<Record<number, string>>> = {
+  'request access': {
+    404: 'This document could not be found.',
+    409: 'You already have access, or an earlier request is still waiting for a decision. Reload the page.',
+  },
+  'load access requests': { 403: 'Only the document’s owner can see access requests.' },
+  'decide the access request': {
+    403: 'Only the document’s owner can decide access requests.',
+    404: 'This request could not be found.',
+    409: 'This request was already decided, or the user was given a role in the meantime. Reload the page.',
+  },
+  'remove the direct role': {
+    403: 'Only document administrators can remove roles.',
+    404: 'This user no longer has a direct role.',
+  },
+}
+
 function getRequestError(status: number, action: string) {
+  const specific = errorMessages[action]?.[status]
+  if (specific) {
+    return specific
+  }
   if (action === 'choose the groups for this branch' && status !== 401) {
     return status === 403
       ? 'Only document administrators can choose the groups for a branch.'
@@ -146,6 +182,14 @@ async function parseGroupResponse(response: Response): Promise<Group> {
   const result: unknown = await response.json()
   if (!isGroup(result)) {
     throw new Error('The server returned an invalid group response.')
+  }
+  return result
+}
+
+async function parseAccessRequest(response: Response): Promise<AccessRequest> {
+  const result: unknown = await response.json()
+  if (!isAccessRequest(result)) {
+    throw new Error('The server returned an invalid access request response.')
   }
   return result
 }
@@ -307,14 +351,58 @@ const accessService = {
   },
   /** FR-8.7 (Should): Resolve permissions across a user's groups. */
   resolveCombinedPermissions: (): void => undefined,
-  /** FR-8.8 (Must): Audit an access change. */
-  auditAccessChange: (): void => undefined,
   /** FR-8.9 (Should): Ensure the last administrator cannot be removed or demoted. */
   assertNotLastAdministrator: (): void => undefined,
-  /** FR-8.10 (Could): Request document access. */
-  requestDocumentAccess: (): void => undefined,
-  /** FR-8.10 (Could): Approve or reject an access request. */
-  decideAccessRequest: (): void => undefined,
+  /** FR-8.10 (Could): Whether the current user can open the document, and their newest request for it. */
+  async getOwnAccess(documentId: string): Promise<OwnAccess> {
+    const response = await requestAccess(`/documents/${encodeURIComponent(documentId)}/requests/own`, 'check your access')
+    const result: unknown = await response.json()
+    if (typeof result !== 'object' || result === null
+      || !('hasAccess' in result) || typeof result.hasAccess !== 'boolean'
+      || !('request' in result) || (result.request !== null && !isAccessRequest(result.request))) {
+      throw new Error('The server returned an invalid access response.')
+    }
+    return { hasAccess: result.hasAccess, request: result.request }
+  },
+  /** FR-8.10 (Could): Ask the document's owner for a role. */
+  async requestDocumentAccess(documentId: string, role: Role): Promise<AccessRequest> {
+    const response = await requestAccess(`/documents/${encodeURIComponent(documentId)}/requests`, 'request access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    })
+    return parseAccessRequest(response)
+  },
+  /** FR-8.10 (Could): List a document's access requests, waiting ones first. Owner only. */
+  async getAccessRequests(documentId: string): Promise<AccessRequest[]> {
+    const response = await requestAccess(`/documents/${encodeURIComponent(documentId)}/requests`, 'load access requests')
+    const result: unknown = await response.json()
+    if (!Array.isArray(result) || !result.every(isAccessRequest)) {
+      throw new Error('The server returned an invalid access requests response.')
+    }
+    return result
+  },
+  /** FR-8.10 (Could): Approve or reject an access request. Owner only. */
+  async decideAccessRequest(documentId: string, requestId: string, decision: 'APPROVED' | 'REJECTED'): Promise<AccessRequest> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/requests/${encodeURIComponent(requestId)}/decision`,
+      'decide the access request',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      },
+    )
+    return parseAccessRequest(response)
+  },
+  /** FR-8.4 (Must): Take a user's direct role away; they keep roles they have through groups. Administrators only. */
+  async removeDocumentUserRole(documentId: string, userId: string): Promise<void> {
+    await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/users/${encodeURIComponent(userId)}/role`,
+      'remove the direct role',
+      { method: 'DELETE' },
+    )
+  },
   /** FR-8.11 (Must): Get a user's effective permissions on a document. */
   async getEffectivePermissions(documentId: string, userId: string): Promise<DocumentAccessUser> {
     const search = new URLSearchParams({ documentId, targetUserId: userId })

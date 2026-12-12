@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
 import com.example.server.documents.content.ClauseNumbering;
 import com.example.server.documents.content.EditorJson;
 import com.example.server.documents.content.MarkdownRenderer;
@@ -61,6 +63,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import static com.example.server.entities.EntityEnums.AuditAction;
 import static com.example.server.entities.EntityEnums.DocumentBlockType;
 import static com.example.server.entities.EntityEnums.FileFormat;
 import static com.example.server.entities.EntityEnums.ImportExportDirection;
@@ -95,6 +98,7 @@ public class DocumentService {
 	private final UserRepository users;
 	private final AccessService accessService;
 	private final VersionControlService versionControl;
+	private final AuditLog auditLog;
 
 	public DocumentService(
 			DocumentRepository documents,
@@ -109,7 +113,8 @@ public class DocumentService {
 			ImportExportRecordRepository importExportRecords,
 			UserRepository users,
 			AccessService accessService,
-			VersionControlService versionControl) {
+			VersionControlService versionControl,
+			AuditLog auditLog) {
 		this.documents = documents;
 		this.branches = branches;
 		this.commits = commits;
@@ -123,6 +128,7 @@ public class DocumentService {
 		this.users = users;
 		this.accessService = accessService;
 		this.versionControl = versionControl;
+		this.auditLog = auditLog;
 	}
 
 	/** FR-1.1 (Must): Create and edit structured documents. */
@@ -185,6 +191,9 @@ public class DocumentService {
 		branches.save(branch);
 		Document savedDocument = documents.save(document);
 		complianceService.runChecksOnCommit(ownerId, initialCommit.getId());
+		auditLog.record(AuditEvent.of(ownerId, AuditAction.COMMIT, documentId, "Created the document \"" + title + "\"")
+				.commit(commitId)
+				.target("BRANCH", branchId));
 		return DocumentResponse.from(savedDocument);
 	}
 
@@ -454,6 +463,12 @@ public class DocumentService {
 		draft.setYjsState(request.state().getBytes(StandardCharsets.UTF_8));
 		draft.setSavedAt(Instant.now());
 		DraftSnapshot saved = drafts.save(draft);
+		if (existing.isEmpty()) {
+			// Autosaves are frequent, so an edit is recorded once, when a draft is started; saving it is a commit.
+			auditLog.record(AuditEvent.of(actorId, AuditAction.EDIT, documentId, "Started editing on \"" + branch.getName() + "\"")
+					.commit(draft.getBaseCommitId())
+					.target("BRANCH", branch.getId()));
+		}
 		return toDraftResponse(saved, branch, false);
 	}
 
@@ -511,6 +526,10 @@ public class DocumentService {
 		touch(document);
 		ImportExportRecord record = saveRecord(
 				documentId, commit.id(), actorId, ImportExportDirection.IMPORT, request.format(), fileName, false);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.EDIT, documentId, "Replaced the content with the imported file " + fileName)
+				.commit(commit.id())
+				.target("BRANCH", branch.getId())
+				.detail("format", request.format()));
 		branch.setHeadCommitId(commit.id());
 		return new ImportDocumentResponse(
 				toContent(actorId, document, branch, commit.id()), ImportExportRecordResponse.from(record));
@@ -575,6 +594,11 @@ public class DocumentService {
 		}
 		ImportExportRecord record = saveRecord(
 				documentId, commit.getId(), actorId, ImportExportDirection.EXPORT, request.format(), fileName, isApproved);
+		auditLog.record(AuditEvent.of(actorId, AuditAction.EXPORT, documentId, "Exported the document as " + request.format())
+				.commit(commit.getId())
+				.target("EXPORT", record.getId())
+				.detail("fileName", fileName)
+				.detail("isApprovedVersion", isApproved));
 		return new ExportDocumentResponse(
 				ImportExportRecordResponse.from(record), warning, fileName, contentType, content);
 	}

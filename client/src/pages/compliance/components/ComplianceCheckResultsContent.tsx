@@ -22,6 +22,7 @@ type ComplianceCheckResultsContentProps = {
   onTabChange: (tab: ResultsTab) => void
   onAtChange: (at: string) => void
   onLoadRulesInForce: () => void
+  canRerun: boolean
   onRerun: (runId: string) => void
 }
 
@@ -40,6 +41,7 @@ function ComplianceCheckResultsContent({
   onTabChange,
   onAtChange,
   onLoadRulesInForce,
+  canRerun,
   onRerun,
 }: ComplianceCheckResultsContentProps) {
   if (isLoading) {
@@ -75,7 +77,7 @@ function ComplianceCheckResultsContent({
       {activeTab === 'checks' && (
         runs.length === 0
           ? <p className="mt-5 rounded-xl border border-black/10 bg-white p-6 text-sm text-[#77747b]">No compliance checks have been run for this document.</p>
-          : <ComplianceCheckRunList onRerun={onRerun} pendingRunId={pendingRunId} runs={runs} />
+          : <ComplianceCheckRunList canRerun={canRerun} onRerun={onRerun} pendingRunId={pendingRunId} runs={runs} />
       )}
       {activeTab === 'versions' && (
         isLoadingHistory

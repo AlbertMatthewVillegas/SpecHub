@@ -3,17 +3,23 @@ package com.example.server.controllers;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.access.dto.AccessRequestResponse;
 import com.example.server.access.dto.BranchProtectionResponse;
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.AccessRequestDecisionRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
+import com.example.server.access.dto.OwnAccessResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.AccessRequestCreateRequest;
 import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.access.dto.SetGroupRoleRequest;
+import com.example.server.audit.Audited;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.services.AccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -62,6 +68,7 @@ public class AccessController {
 	}
 
 	@PutMapping("/documents/{documentId}/users/{targetUserId}/role")
+	@Audited(AuditAction.ROLE_CHANGE)
 	public DocumentAccessUserResponse setDocumentUserRole(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -70,8 +77,19 @@ public class AccessController {
 		return accessService.setDocumentUserRole(userId, documentId, targetUserId, request);
 	}
 
+	@DeleteMapping("/documents/{documentId}/users/{targetUserId}/role")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.ROLE_CHANGE)
+	public void removeDocumentUserRole(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID targetUserId) {
+		accessService.removeDocumentUserRole(userId, documentId, targetUserId);
+	}
+
 	@PostMapping("/documents/{documentId}/groups")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.GROUP_CHANGE)
 	public GroupResponse createGroup(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -80,6 +98,7 @@ public class AccessController {
 	}
 
 	@PutMapping("/documents/{documentId}/groups/{groupId}")
+	@Audited(AuditAction.GROUP_CHANGE)
 	public GroupResponse renameGroup(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -89,6 +108,7 @@ public class AccessController {
 	}
 
 	@PutMapping("/documents/{documentId}/groups/{groupId}/role")
+	@Audited(AuditAction.ROLE_CHANGE)
 	public GroupResponse setGroupRole(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -99,6 +119,7 @@ public class AccessController {
 
 	@DeleteMapping("/documents/{documentId}/groups/{groupId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.GROUP_CHANGE)
 	public void deleteGroup(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -125,6 +146,7 @@ public class AccessController {
 
 	@PostMapping("/documents/{documentId}/groups/{groupId}/members")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.MEMBERSHIP_CHANGE)
 	public GroupMemberResponse addGroupMemberByEmail(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -135,6 +157,7 @@ public class AccessController {
 
 	@DeleteMapping("/documents/{documentId}/groups/{groupId}/members/{memberId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.MEMBERSHIP_CHANGE)
 	public void removeGroupMember(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
@@ -154,6 +177,7 @@ public class AccessController {
 	}
 
 	@PutMapping("/branch-approver-groups")
+	@Audited(AuditAction.GATE_CHANGE)
 	public BranchProtectionResponse setBranchApproverGroups(
 			@AuthenticationPrincipal UUID userId,
 			@RequestBody SetBranchApproverGroupsRequest request) {
@@ -165,24 +189,42 @@ public class AccessController {
 		accessService.resolveCombinedPermissions();
 	}
 
-	@PostMapping("/changes/audit")
-	public void auditAccessChange() {
-		accessService.auditAccessChange();
-	}
-
 	@PostMapping("/administrators/assert-not-last")
 	public void assertNotLastAdministrator() {
 		accessService.assertNotLastAdministrator();
 	}
 
-	@PostMapping("/document-requests")
-	public void requestDocumentAccess() {
-		accessService.requestDocumentAccess();
+	@GetMapping("/documents/{documentId}/requests/own")
+	public OwnAccessResponse getOwnAccess(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId) {
+		return accessService.getOwnAccess(userId, documentId);
 	}
 
-	@PutMapping("/document-requests/decision")
-	public void decideAccessRequest() {
-		accessService.decideAccessRequest();
+	@PostMapping("/documents/{documentId}/requests")
+	@ResponseStatus(HttpStatus.CREATED)
+	public AccessRequestResponse requestDocumentAccess(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@RequestBody AccessRequestCreateRequest request) {
+		return accessService.requestDocumentAccess(userId, documentId, request);
+	}
+
+	@GetMapping("/documents/{documentId}/requests")
+	public List<AccessRequestResponse> getAccessRequests(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId) {
+		return accessService.getAccessRequests(userId, documentId);
+	}
+
+	@PutMapping("/documents/{documentId}/requests/{requestId}/decision")
+	@Audited(AuditAction.ACCESS_REQUEST)
+	public AccessRequestResponse decideAccessRequest(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID requestId,
+			@RequestBody AccessRequestDecisionRequest request) {
+		return accessService.decideAccessRequest(userId, documentId, requestId, request);
 	}
 
 	@GetMapping("/permissions/effective")

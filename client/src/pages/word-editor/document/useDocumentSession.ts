@@ -7,6 +7,7 @@ import documentService, {
   type DocumentExportFormat,
 } from '../../../services/documentService'
 import versionControlService from '../../../services/versionControlService'
+import { base64ToBlob, downloadBlob } from '../../../services/fileDownload'
 import {
   $renumberTypedClauses,
   blocksToEditorStateJson,
@@ -142,26 +143,6 @@ function normalizedContent(editor: LexicalEditor, serialized: string): string | 
   } catch {
     return null
   }
-}
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-
-function base64ToBlob(content: string, contentType: string) {
-  const binary = atob(content)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return new Blob([bytes], { type: contentType })
 }
 
 /** Which content the session opens: a branch (default: the document's default branch) and, optionally, an earlier version. */

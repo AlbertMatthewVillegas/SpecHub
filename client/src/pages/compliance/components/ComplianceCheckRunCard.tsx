@@ -4,10 +4,11 @@ import ComplianceCheckResultItemRow from './ComplianceCheckResultItem'
 type ComplianceCheckRunCardProps = {
   run: ComplianceCheckRunItem
   isPending: boolean
+  canRerun: boolean
   onRerun: (runId: string) => void
 }
 
-function ComplianceCheckRunCard({ run, isPending, onRerun }: ComplianceCheckRunCardProps) {
+function ComplianceCheckRunCard({ run, isPending, canRerun, onRerun }: ComplianceCheckRunCardProps) {
   const runDate = new Date(run.startedAt).toLocaleString()
   return (
     <article className="rounded-2xl border border-black/10 bg-white p-5 sm:p-6">
@@ -24,14 +25,16 @@ function ComplianceCheckRunCard({ run, isPending, onRerun }: ComplianceCheckRunC
             {run.changeRequestId && ` · Change request ${run.changeRequestId}`}
           </p>
         </div>
-        <button
-          className="rounded-lg border border-[#26443c]/20 px-3 py-2 text-sm font-semibold text-[#26443c] transition hover:bg-[#f3f7ef] disabled:opacity-50"
-          disabled={isPending}
-          onClick={() => onRerun(run.id)}
-          type="button"
-        >
-          {isPending ? 'Running...' : 'Rerun checks'}
-        </button>
+        {canRerun && (
+          <button
+            className="rounded-lg border border-[#26443c]/20 px-3 py-2 text-sm font-semibold text-[#26443c] transition hover:bg-[#f3f7ef] disabled:opacity-50"
+            disabled={isPending}
+            onClick={() => onRerun(run.id)}
+            type="button"
+          >
+            {isPending ? 'Running...' : 'Rerun checks'}
+          </button>
+        )}
       </div>
       {run.results.length === 0
         ? <p className="mt-5 rounded-lg bg-[#fbfbfa] p-4 text-sm text-[#77747b]">No enabled rules were in force for this run.</p>

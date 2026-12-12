@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.audit.Audited;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.versioncontrol.dto.ApprovedVersionCheckResponse;
 import com.example.server.versioncontrol.dto.ApprovedVersionResponse;
 import com.example.server.versioncontrol.dto.BranchResponse;
@@ -42,6 +44,7 @@ public class VersionControlController {
 	}
 
 	@PostMapping("/commits")
+	@Audited(AuditAction.COMMIT)
 	public CommitResponse createCommit(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody CreateCommitRequest request) {
@@ -57,6 +60,7 @@ public class VersionControlController {
 
 	@PostMapping("/branches")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.BRANCH_CREATE)
 	public BranchResponse createBranch(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody CreateBranchRequest request) {
@@ -64,6 +68,7 @@ public class VersionControlController {
 	}
 
 	@PutMapping("/branches/rename")
+	@Audited(AuditAction.BRANCH_RENAME)
 	public BranchResponse renameBranch(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody RenameBranchRequest request) {
@@ -72,6 +77,7 @@ public class VersionControlController {
 
 	@DeleteMapping("/branches")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.BRANCH_DELETE)
 	public void deleteBranch(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestParam UUID branchId) {
@@ -87,6 +93,7 @@ public class VersionControlController {
 
 	@PostMapping("/tags")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.TAG)
 	public TagResponse createTag(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody CreateTagRequest request) {
@@ -95,6 +102,7 @@ public class VersionControlController {
 
 	@DeleteMapping("/tags")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.TAG)
 	public void deleteTag(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestParam UUID tagId) {
@@ -125,6 +133,7 @@ public class VersionControlController {
 
 	@PostMapping("/versions/restore")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Audited(AuditAction.RESTORE)
 	public CommitResponse restoreVersion(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody RestoreVersionRequest request) {
@@ -139,6 +148,7 @@ public class VersionControlController {
 	}
 
 	@PutMapping("/versions/approved")
+	@Audited(AuditAction.SET_APPROVED_VERSION)
 	public ApprovedVersionResponse setApprovedVersion(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestBody SetApprovedVersionRequest request) {

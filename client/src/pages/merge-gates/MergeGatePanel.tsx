@@ -90,7 +90,7 @@ function MergeGatePanel({ changeRequestId, refreshKey, onChanged }: MergeGatePan
               ))}
             </ul>
           )}
-          {checks.state === 'OUTDATED' && (
+          {checks.state === 'OUTDATED' && status.canRunChecks && (
             <button className={`mt-1.5 ${buttonClass}`} disabled={isBusy} onClick={() => void gate.rerunChecks()} type="button">
               <RefreshCw aria-hidden="true" size={13} />
               {gate.busyAction === 'run the checks' ? 'Checking...' : 'Run checks again'}

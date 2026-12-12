@@ -14,6 +14,10 @@ import static org.mockito.Mockito.when;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.server.audit.AuditEvent;
+import com.example.server.audit.AuditLog;
+import com.example.server.access.dto.AccessRequestCreateRequest;
+import com.example.server.access.dto.AccessRequestDecisionRequest;
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.AddGroupMemberRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
@@ -21,6 +25,7 @@ import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.access.dto.SetGroupRoleRequest;
+import com.example.server.entities.AccessRequest;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -28,8 +33,11 @@ import com.example.server.entities.Group;
 import com.example.server.entities.GroupMembership;
 import com.example.server.entities.RolePermission;
 import com.example.server.entities.User;
+import com.example.server.entities.EntityEnums.AccessRequestStatus;
+import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.EntityEnums.Role;
+import com.example.server.repositories.AccessRequestRepository;
 import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
@@ -48,6 +56,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class AccessServiceTests {
+	@Mock
+	private AuditLog auditLog;
+	@Mock
+	private AccessRequestRepository accessRequests;
 	@Mock
 	private GroupRepository groups;
 	@Mock
@@ -69,7 +81,8 @@ class AccessServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new AccessService(groups, documents, memberships, roleAssignments, rolePermissions, branchProtections, users, branches);
+		service = new AccessService(groups, documents, memberships, roleAssignments, rolePermissions, branchProtections, users, branches,
+				accessRequests, auditLog);
 	}
 
 	@Test
@@ -842,5 +855,112 @@ class AccessServiceTests {
 		service.removeGroupMember(actorId, documentId, groupId, memberId);
 
 		verify(memberships).delete(membership);
+	}
+
+	private User activeUser(UUID id) {
+		User user = new User();
+		user.setId(id);
+		user.setEmail("asker@example.com");
+		user.setActive(true);
+		return user;
+	}
+
+	private AccessRequest pendingRequest(UUID documentId, UUID requesterId) {
+		AccessRequest request = new AccessRequest();
+		request.setId(UUID.randomUUID());
+		request.setDocumentId(documentId);
+		request.setRequesterId(requesterId);
+		request.setRequestedRole(Role.REVIEWER);
+		request.setStatus(AccessRequestStatus.PENDING);
+		return request;
+	}
+
+	private java.util.List<AuditAction> recordedActions(int count) {
+		ArgumentCaptor<AuditEvent> events = ArgumentCaptor.forClass(AuditEvent.class);
+		verify(auditLog, org.mockito.Mockito.times(count)).record(events.capture());
+		return events.getAllValues().stream().map(AuditEvent::action).toList();
+	}
+
+	@Test
+	void aUserWithoutAccessCanRequestItOnce() {
+		UUID requesterId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		when(users.findByIdForUpdate(requesterId)).thenReturn(Optional.of(activeUser(requesterId)));
+		when(documents.findById(documentId)).thenReturn(Optional.of(new Document()));
+		when(accessRequests.save(any(AccessRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(accessRequests.findFirstByDocumentIdAndRequesterIdOrderByCreatedAtDesc(documentId, requesterId))
+				.thenReturn(Optional.empty(), Optional.of(pendingRequest(documentId, requesterId)));
+
+		var response = service.requestDocumentAccess(
+				requesterId, documentId, new AccessRequestCreateRequest(Role.REVIEWER));
+		assertEquals(AccessRequestStatus.PENDING, response.status());
+		assertEquals(java.util.List.of(AuditAction.ACCESS_REQUEST), recordedActions(1));
+
+		ResponseStatusException second = assertThrows(ResponseStatusException.class, () -> service.requestDocumentAccess(
+				requesterId, documentId, new AccessRequestCreateRequest(Role.REVIEWER)));
+		assertEquals(HttpStatus.CONFLICT, second.getStatusCode());
+	}
+
+	@Test
+	void theOwnerApprovingARequestGrantsTheRequestedRole() {
+		UUID ownerId = UUID.randomUUID();
+		UUID requesterId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		AccessRequest request = pendingRequest(documentId, requesterId);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(accessRequests.findByIdForUpdate(request.getId())).thenReturn(Optional.of(request));
+		when(users.findById(requesterId)).thenReturn(Optional.of(activeUser(requesterId)));
+		when(accessRequests.save(request)).thenReturn(request);
+
+		var response = service.decideAccessRequest(ownerId, documentId, request.getId(),
+				new AccessRequestDecisionRequest(AccessRequestStatus.APPROVED));
+
+		assertEquals(AccessRequestStatus.APPROVED, response.status());
+		ArgumentCaptor<DocumentRoleAssignment> granted = ArgumentCaptor.forClass(DocumentRoleAssignment.class);
+		verify(roleAssignments).save(granted.capture());
+		assertEquals(Role.REVIEWER, granted.getValue().getRole());
+		assertEquals(requesterId, granted.getValue().getUserId());
+		assertEquals(java.util.List.of(AuditAction.ACCESS_REQUEST, AuditAction.ROLE_CHANGE), recordedActions(2));
+
+		ResponseStatusException again = assertThrows(ResponseStatusException.class, () -> service.decideAccessRequest(
+				ownerId, documentId, request.getId(), new AccessRequestDecisionRequest(AccessRequestStatus.REJECTED)));
+		assertEquals(HttpStatus.CONFLICT, again.getStatusCode());
+	}
+
+	@Test
+	void anAdministratorWhoIsNotTheOwnerCannotDecideRequests() {
+		UUID administratorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setUserId(administratorId);
+		assignment.setRole(Role.ADMINISTRATOR);
+		when(documents.findById(documentId)).thenReturn(Optional.of(new Document()));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of(assignment));
+
+		ResponseStatusException refused = assertThrows(ResponseStatusException.class, () -> service.decideAccessRequest(
+				administratorId, documentId, UUID.randomUUID(), new AccessRequestDecisionRequest(AccessRequestStatus.APPROVED)));
+
+		assertEquals(HttpStatus.FORBIDDEN, refused.getStatusCode());
+		verify(roleAssignments, never()).save(any());
+	}
+
+	@Test
+	void removingADirectRoleIsRecordedAndNeverAppliesToTheOwner() {
+		UUID ownerId = UUID.randomUUID();
+		UUID userId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setUserId(userId);
+		assignment.setRole(Role.REVIEWER);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(documents.existsByIdAndOwnerId(documentId, userId)).thenReturn(false);
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of(assignment));
+		when(users.findAllById(java.util.List.of(userId))).thenReturn(java.util.List.of(activeUser(userId)));
+
+		service.removeDocumentUserRole(ownerId, documentId, userId);
+
+		verify(roleAssignments).deleteAllByDocumentIdAndUserId(documentId, userId);
+		assertEquals(java.util.List.of(AuditAction.ROLE_CHANGE), recordedActions(1));
+		assertThrows(ResponseStatusException.class, () -> service.removeDocumentUserRole(ownerId, documentId, ownerId));
 	}
 }
