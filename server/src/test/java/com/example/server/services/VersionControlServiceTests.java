@@ -50,12 +50,14 @@ class VersionControlServiceTests {
 	private AccessService accessService;
 	@Mock
 	private ComplianceService complianceService;
+	@Mock
+	private MergeGateEvaluator mergeGates;
 
 	private VersionControlService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates);
 	}
 
 	@Test
@@ -124,5 +126,30 @@ class VersionControlServiceTests {
 		assertNotNull(first.getId());
 		assertEquals(VersionControlService.sha256("a\nb\n"), response.contentHash());
 		verify(complianceService).runChecksOnCommit(actorId, response.id());
+	}
+
+	@Test
+	void protectedBranchesRefuseDirectCommitsButTakeMergesAndNewCommitsInvalidateApprovals() {
+		UUID actorId = UUID.randomUUID();
+		UUID parentCommitId = UUID.randomUUID();
+		Branch branch = new Branch();
+		branch.setId(UUID.randomUUID());
+		branch.setDocumentId(UUID.randomUUID());
+		branch.setHeadCommitId(parentCommitId);
+		Commit parent = new Commit();
+		parent.setId(parentCommitId);
+		when(branches.findById(branch.getId())).thenReturn(Optional.of(branch));
+		when(commits.findById(parentCommitId)).thenReturn(Optional.of(parent));
+		org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(
+				org.springframework.http.HttpStatus.LOCKED)).when(mergeGates).requireDirectCommitAllowed(branch.getId());
+
+		org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+				() -> service.createCommit(actorId, new CreateCommitRequest(branch.getId(), "Edit")));
+		assertEquals(parentCommitId, branch.getHeadCommitId());
+		verify(commits, never()).save(any(Commit.class));
+
+		var merged = service.createMergeCommit(actorId, branch.getId(), parentCommitId, UUID.randomUUID(), "Merge", new ArrayList<>());
+		assertEquals(merged.id(), branch.getHeadCommitId());
+		verify(mergeGates).invalidateForNewCommit(branch.getId());
 	}
 }

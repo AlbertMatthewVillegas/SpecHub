@@ -16,14 +16,17 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.example.server.access.dto.AddGroupMemberRequest;
+import com.example.server.access.dto.BranchProtectionResponse;
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.documents.dto.DocumentResponse;
+import com.example.server.entities.Branch;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -32,6 +35,7 @@ import com.example.server.entities.GroupMembership;
 import com.example.server.entities.RolePermission;
 import com.example.server.entities.User;
 import com.example.server.repositories.BranchProtectionRepository;
+import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.GroupMembershipRepository;
@@ -61,6 +65,7 @@ public class AccessService {
 	private final RolePermissionRepository rolePermissions;
 	private final BranchProtectionRepository branchProtections;
 	private final UserRepository users;
+	private final BranchRepository branches;
 
 	public AccessService(
 			GroupRepository groups,
@@ -69,7 +74,8 @@ public class AccessService {
 			DocumentRoleAssignmentRepository roleAssignments,
 			RolePermissionRepository rolePermissions,
 			BranchProtectionRepository branchProtections,
-			UserRepository users) {
+			UserRepository users,
+			BranchRepository branches) {
 		this.groups = groups;
 		this.documents = documents;
 		this.memberships = memberships;
@@ -77,6 +83,7 @@ public class AccessService {
 		this.rolePermissions = rolePermissions;
 		this.branchProtections = branchProtections;
 		this.users = users;
+		this.branches = branches;
 	}
 
 	/** FR-6.7 (Must): Authorize an action by user role. */
@@ -429,7 +436,8 @@ public class AccessService {
 		return role == Role.COMPLIANCE_OFFICER || role == Role.ADMINISTRATOR;
 	}
 
-	private void requireDocumentAdministrator(UUID userId, UUID documentId) {
+	/** Requires the document's owner, or the ADMINISTRATOR role directly or through a group. */
+	void requireDocumentAdministrator(UUID userId, UUID documentId) {
 		requireAuthenticated(userId);
 		if (documentId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document ID is required");
@@ -588,8 +596,42 @@ public class AccessService {
 	public void canPerformAction() {
 	}
 
-	/** FR-8.6 (Must): Set branch approver and merger groups. */
-	public void setBranchApproverGroups() {
+	/**
+	 * FR-8.6 (Must): Choose which groups may approve and merge on a protected branch. Administrators only. Members
+	 * still need a role that allows it.
+	 */
+	@Transactional
+	public BranchProtectionResponse setBranchApproverGroups(UUID actorId, SetBranchApproverGroupsRequest request) {
+		requireAuthenticated(actorId);
+		if (request == null || request.branchId() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Branch ID is required");
+		}
+		Branch branch = branches.findById(request.branchId())
+				.filter(value -> !value.isDeleted())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active branch not found"));
+		requireDocumentAdministrator(actorId, branch.getDocumentId());
+		BranchProtection protection = branchProtections.findByBranchId(branch.getId())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Protect the branch first"));
+		Set<UUID> documentGroupIds = groups.findAllByDocumentIdOrderByCreatedAtDesc(branch.getDocumentId()).stream()
+				.map(Group::getId)
+				.collect(Collectors.toSet());
+		protection.setAllowedApproverGroupIds(validateAllowedGroups(request.approverGroupIds(), documentGroupIds));
+		protection.setAllowedMergerGroupIds(validateAllowedGroups(request.mergerGroupIds(), documentGroupIds));
+		protection.setUpdatedById(actorId);
+		protection.setUpdatedAt(Instant.now());
+		branchProtections.save(protection);
+		return new BranchProtectionResponse(branch.getId(),
+				protection.getAllowedApproverGroupIds(), protection.getAllowedMergerGroupIds());
+	}
+
+	private static List<UUID> validateAllowedGroups(List<UUID> groupIds, Set<UUID> documentGroupIds) {
+		if (groupIds == null || groupIds.isEmpty()) {
+			return null;
+		}
+		if (groupIds.stream().anyMatch(groupId -> groupId == null || !documentGroupIds.contains(groupId))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose groups of this document");
+		}
+		return groupIds.stream().distinct().toList();
 	}
 
 	/** FR-8.7 (Should): Resolve permissions across a user's groups. */

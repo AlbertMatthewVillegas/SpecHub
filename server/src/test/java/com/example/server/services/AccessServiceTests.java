@@ -58,6 +58,8 @@ class AccessServiceTests {
 	@Mock
 	private RolePermissionRepository rolePermissions;
 	@Mock
+	private com.example.server.repositories.BranchRepository branches;
+	@Mock
 	private BranchProtectionRepository branchProtections;
 	@Mock
 	private UserRepository users;
@@ -66,7 +68,7 @@ class AccessServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new AccessService(groups, documents, memberships, roleAssignments, rolePermissions, branchProtections, users);
+		service = new AccessService(groups, documents, memberships, roleAssignments, rolePermissions, branchProtections, users, branches);
 	}
 
 	@Test
@@ -459,6 +461,40 @@ class AccessServiceTests {
 		verify(memberships).deleteAllByGroupId(groupId);
 		verify(roleAssignments).deleteAllByGroupId(groupId);
 		verify(groups).delete(group);
+	}
+
+	@Test
+	void onlyAdministratorsChooseABranchsGroupsFromThisDocument() {
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID officerId = UUID.randomUUID();
+		com.example.server.entities.Branch branch = new com.example.server.entities.Branch();
+		branch.setId(UUID.randomUUID());
+		branch.setDocumentId(documentId);
+		Group group = new Group();
+		group.setId(UUID.randomUUID());
+		com.example.server.entities.DocumentRoleAssignment officer = new com.example.server.entities.DocumentRoleAssignment();
+		officer.setUserId(officerId);
+		officer.setRole(com.example.server.entities.EntityEnums.Role.COMPLIANCE_OFFICER);
+		BranchProtection protection = new BranchProtection();
+		when(branches.findById(branch.getId())).thenReturn(java.util.Optional.of(branch));
+		org.mockito.Mockito.lenient().when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(documents.findById(documentId)).thenReturn(java.util.Optional.of(new com.example.server.entities.Document()));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of(officer));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of(group));
+		when(branchProtections.findByBranchId(branch.getId())).thenReturn(java.util.Optional.of(protection));
+		var request = new com.example.server.access.dto.SetBranchApproverGroupsRequest(
+				branch.getId(), java.util.List.of(group.getId()), java.util.List.of());
+
+		assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+				() -> service.setBranchApproverGroups(officerId, request)).getStatusCode().value());
+		assertEquals(400, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+				() -> service.setBranchApproverGroups(ownerId, new com.example.server.access.dto.SetBranchApproverGroupsRequest(
+						branch.getId(), java.util.List.of(UUID.randomUUID()), null))).getStatusCode().value());
+
+		var saved = service.setBranchApproverGroups(ownerId, request);
+		assertEquals(java.util.List.of(group.getId()), saved.approverGroupIds());
+		assertEquals(null, protection.getAllowedMergerGroupIds());
 	}
 
 	@Test

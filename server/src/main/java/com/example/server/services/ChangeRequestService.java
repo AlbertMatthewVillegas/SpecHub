@@ -37,7 +37,6 @@ import com.example.server.entities.EntityEnums.DocumentBlockType;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.MergeConflict;
 import com.example.server.entities.User;
-import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.ChangeRequestCommentRepository;
 import com.example.server.repositories.ChangeRequestRepository;
@@ -69,6 +68,7 @@ public class ChangeRequestService {
 	private static final int MAX_COMMENT_LENGTH = 4000;
 	private static final int MAX_ANCHOR_LENGTH = 1000;
 	private static final int MAX_RATIONALE_LENGTH = 500;
+	private static final String NOT_IN_MERGER_GROUP = "Only members of the groups chosen for the target branch can merge into it";
 
 	private final BranchRepository branches;
 	private final ChangeRequestRepository changeRequests;
@@ -79,7 +79,7 @@ public class ChangeRequestService {
 	private final DocumentRepository documents;
 	private final UserRepository users;
 	private final ComplianceCheckRunRepository complianceRuns;
-	private final BranchProtectionRepository branchProtections;
+	private final MergeGateEvaluator mergeGates;
 	private final AccessService accessService;
 	private final ComplianceService complianceService;
 	private final VersionControlService versionControl;
@@ -94,7 +94,7 @@ public class ChangeRequestService {
 			DocumentRepository documents,
 			UserRepository users,
 			ComplianceCheckRunRepository complianceRuns,
-			BranchProtectionRepository branchProtections,
+			MergeGateEvaluator mergeGates,
 			AccessService accessService,
 			ComplianceService complianceService,
 			VersionControlService versionControl) {
@@ -107,7 +107,7 @@ public class ChangeRequestService {
 		this.documents = documents;
 		this.users = users;
 		this.complianceRuns = complianceRuns;
-		this.branchProtections = branchProtections;
+		this.mergeGates = mergeGates;
 		this.accessService = accessService;
 		this.complianceService = complianceService;
 		this.versionControl = versionControl;
@@ -285,23 +285,23 @@ public class ChangeRequestService {
 	/**
 	 * FR-4.4 (Must): Merge a change request into its target branch as a merge commit, using the resolutions of every
 	 * conflict. Needs MERGE. Refused while any conflict is unresolved, when either branch moved since the user
-	 * reviewed it, or when the target is protected (merge gates, FR-6, are not available yet).
+	 * reviewed it, or while the gates of a protected target are not met (FR-6.2, FR-6.3).
 	 */
 	@Transactional
 	public ChangeRequestDetailResponse mergeChangeRequest(UUID actorId, UUID changeRequestId, MergeChangeRequestRequest request) {
 		requireAuthenticated(actorId);
 		ChangeRequest changeRequest = findChangeRequest(changeRequestId);
 		accessService.requireDocumentPermission(actorId, changeRequest.getDocumentId(), Permission.MERGE);
+		if (!mergeGates.mayMergeInto(changeRequest.getTargetBranchId(), actorId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, NOT_IN_MERGER_GROUP);
+		}
 		requireOpen(changeRequest);
 		if (request == null) {
 			throw badRequest("The reviewed branch heads are required");
 		}
-		if (branchProtections.existsByBranchId(changeRequest.getTargetBranchId())) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT,
-					"The target branch is protected. Merging into protected branches needs merge gates, which are not available yet");
-		}
 		MergePlan plan = plan(changeRequest);
 		requireHeads(plan, request.sourceHeadCommitId(), request.targetHeadCommitId());
+		mergeGates.requireMergeAllowed(changeRequest);
 		String rationale = request.rationale() == null || request.rationale().isBlank()
 				? "Merge change request: " + changeRequest.getTitle()
 				: request.rationale().strip();
@@ -590,10 +590,15 @@ public class ChangeRequestService {
 		String blockedReason = null;
 		if (!permissions.contains(Permission.MERGE)) {
 			blockedReason = "Only users who may merge can merge change requests";
-		} else if (branchProtections.existsByBranchId(changeRequest.getTargetBranchId())) {
-			blockedReason = "The target branch is protected; merge gates are not available yet";
+		} else if (!mergeGates.mayMergeInto(changeRequest.getTargetBranchId(), actorId)) {
+			blockedReason = NOT_IN_MERGER_GROUP;
 		} else if (unresolved > 0) {
 			blockedReason = unresolved + (unresolved == 1 ? " conflict needs" : " conflicts need") + " resolving first";
+		} else {
+			List<String> gateBlockers = mergeGates.blockers(changeRequest);
+			if (!gateBlockers.isEmpty()) {
+				blockedReason = String.join(". ", gateBlockers);
+			}
 		}
 		return new MergeStatusResponse(state, plan.sourceHead(), plan.targetHead(), plan.base(),
 				toConflictResponses(current), unresolved, blockedReason == null, blockedReason);

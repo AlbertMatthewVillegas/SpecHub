@@ -1,10 +1,22 @@
 package com.example.server.controllers;
 
+import java.util.UUID;
+
+import com.example.server.merge_gates.dto.ApprovalDecisionRequest;
+import com.example.server.merge_gates.dto.BranchProtectionRequest;
+import com.example.server.merge_gates.dto.BranchProtectionSettingsResponse;
+import com.example.server.merge_gates.dto.MergeGateStatusResponse;
+import com.example.server.merge_gates.dto.SetMergedVersionApprovedRequest;
 import com.example.server.services.MergeGateService;
+import com.example.server.versioncontrol.dto.ApprovedVersionResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,43 +28,73 @@ public class MergeGateController {
 		this.mergeGateService = mergeGateService;
 	}
 
+	@GetMapping("/branch-protection")
+	public BranchProtectionSettingsResponse getBranchProtections(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID documentId) {
+		return mergeGateService.getBranchProtections(actorId, documentId);
+	}
+
 	@PutMapping("/branch-protection")
-	public void protectBranch() {
-		mergeGateService.protectBranch();
+	public BranchProtectionSettingsResponse protectBranch(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody BranchProtectionRequest request) {
+		return mergeGateService.protectBranch(actorId, request);
+	}
+
+	@DeleteMapping("/branch-protection")
+	public BranchProtectionSettingsResponse unprotectBranch(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID branchId) {
+		return mergeGateService.unprotectBranch(actorId, branchId);
 	}
 
 	@PostMapping("/checks/assert-passing")
-	public void assertGatingChecksPass() {
-		mergeGateService.assertGatingChecksPass();
+	public MergeGateStatusResponse assertGatingChecksPass(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID changeRequestId) {
+		return mergeGateService.assertGatingChecksPass(actorId, changeRequestId);
 	}
 
 	@PostMapping("/approvals/assert-required")
-	public void assertRequiredApprovalsMet() {
-		mergeGateService.assertRequiredApprovalsMet();
+	public MergeGateStatusResponse assertRequiredApprovalsMet(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID changeRequestId) {
+		return mergeGateService.assertRequiredApprovalsMet(actorId, changeRequestId);
 	}
 
 	@GetMapping
-	public void getMergeGateStatus() {
-		mergeGateService.getMergeGateStatus();
+	public MergeGateStatusResponse getMergeGateStatus(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID changeRequestId) {
+		return mergeGateService.getMergeGateStatus(actorId, changeRequestId);
 	}
 
 	@PostMapping("/approvals")
-	public void approveChangeRequest() {
-		mergeGateService.approveChangeRequest();
+	public MergeGateStatusResponse approveChangeRequest(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody ApprovalDecisionRequest request) {
+		return mergeGateService.approveChangeRequest(actorId, request);
 	}
 
 	@PostMapping("/approvals/reject")
-	public void rejectApproval() {
-		mergeGateService.rejectApproval();
+	public MergeGateStatusResponse rejectApproval(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody ApprovalDecisionRequest request) {
+		return mergeGateService.rejectApproval(actorId, request);
 	}
 
 	@PostMapping("/approvals/invalidate")
-	public void invalidateApprovals() {
-		mergeGateService.invalidateApprovals();
+	public MergeGateStatusResponse invalidateApprovals(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestParam UUID changeRequestId) {
+		return mergeGateService.invalidateApprovals(actorId, changeRequestId);
 	}
 
 	@PutMapping("/approved-version")
-	public void setApprovedVersion() {
-		mergeGateService.setApprovedVersion();
+	public ApprovedVersionResponse setApprovedVersion(
+			@AuthenticationPrincipal UUID actorId,
+			@RequestBody SetMergedVersionApprovedRequest request) {
+		return mergeGateService.setApprovedVersion(actorId, request);
 	}
 }

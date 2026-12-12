@@ -134,13 +134,16 @@ const errorMessages: Record<string, Partial<Record<number, string>>> = {
   'save document': {
     400: 'This version could not be saved. Check the change description and try again.',
     409: 'Someone saved a newer version of this document. Your changes are kept as a draft; reload to see the latest version.',
+    423: 'This branch is protected. Create a branch from the branch menu, keeping your unsaved changes, save there, and then propose the changes.',
   },
   'import document': {
     400: 'This file could not be imported.',
     409: 'Someone saved a newer version of this document. Reload before importing.',
+    423: 'This branch is protected. Create another branch from the branch menu and import the file there.',
   },
   'renumber clauses': {
     409: 'Someone saved a newer version of this document. Reload before renumbering.',
+    423: 'This branch is protected. Create another branch from the branch menu and renumber the clauses there.',
   },
   'load version': { 404: 'This version or branch could not be found.' },
   'add comment': { 400: 'The comment could not be added. Check its text and try again.' },

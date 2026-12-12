@@ -101,6 +101,11 @@ function isDocumentAccessUser(value: unknown): value is DocumentAccessUser {
 }
 
 function getRequestError(status: number, action: string) {
+  if (action === 'choose the groups for this branch' && status !== 401) {
+    return status === 403
+      ? 'Only document administrators can choose the groups for a branch.'
+      : 'Unable to save the groups. The branch or one of the groups may have changed; reload and try again.'
+  }
   if (status === 400) {
     return 'Please provide a valid group name and description.'
   }
@@ -281,8 +286,14 @@ const accessService = {
   revokeDocumentRole: (): void => undefined,
   /** FR-8.5 (Must): Check whether an action is permitted. */
   canPerformAction: (): void => undefined,
-  /** FR-8.6 (Must): Set branch approver and merger groups. */
-  setBranchApproverGroups: (): void => undefined,
+  /** FR-8.6 (Must): Set branch approver and merger groups; an empty list allows any group. Administrators only. */
+  async setBranchApproverGroups(branchId: string, approverGroupIds: string[], mergerGroupIds: string[]): Promise<void> {
+    await requestAccess('/branch-approver-groups', 'choose the groups for this branch', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ branchId, approverGroupIds, mergerGroupIds }),
+    })
+  },
   /** FR-8.7 (Should): Resolve permissions across a user's groups. */
   resolveCombinedPermissions: (): void => undefined,
   /** FR-8.8 (Must): Audit an access change. */

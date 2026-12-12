@@ -15,4 +15,6 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
 	List<ChangeRequest> findAllByDocumentIdOrderByCreatedAtDesc(UUID documentId);
 
 	boolean existsByTargetBranchIdAndStatus(UUID targetBranchId, ChangeRequestStatus status);
+
+	List<ChangeRequest> findAllByTargetBranchIdAndMergedCommitId(UUID targetBranchId, UUID mergedCommitId);
 }

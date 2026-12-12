@@ -122,6 +122,8 @@ function useChangeRequest(changeRequestId: string) {
 
   return {
     detail,
+    /** Changes whenever the request has been loaded again. */
+    loadedKey: loaded?.key ?? '',
     isLoading,
     isReloading,
     loadError,

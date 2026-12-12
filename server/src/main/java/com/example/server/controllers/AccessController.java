@@ -3,6 +3,7 @@ package com.example.server.controllers;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.server.access.dto.BranchProtectionResponse;
 import com.example.server.access.dto.CreateGroupRequest;
 import com.example.server.access.dto.AddGroupMemberRequest;
 import com.example.server.access.dto.DocumentAccessUserResponse;
@@ -10,6 +11,7 @@ import com.example.server.access.dto.GroupMemberResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
+import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
 import com.example.server.services.AccessService;
 import org.springframework.http.HttpStatus;
@@ -152,8 +154,10 @@ public class AccessController {
 	}
 
 	@PutMapping("/branch-approver-groups")
-	public void setBranchApproverGroups() {
-		accessService.setBranchApproverGroups();
+	public BranchProtectionResponse setBranchApproverGroups(
+			@AuthenticationPrincipal UUID userId,
+			@RequestBody SetBranchApproverGroupsRequest request) {
+		return accessService.setBranchApproverGroups(userId, request);
 	}
 
 	@GetMapping("/permissions/combined")

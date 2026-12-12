@@ -87,6 +87,7 @@ public class VersionControlService {
 	private final TagRepository tags;
 	private final AccessService accessService;
 	private final ComplianceService complianceService;
+	private final MergeGateEvaluator mergeGates;
 
 	public VersionControlService(
 			BranchRepository branches,
@@ -98,7 +99,8 @@ public class VersionControlService {
 			BranchProtectionRepository branchProtections,
 			TagRepository tags,
 			AccessService accessService,
-			ComplianceService complianceService) {
+			ComplianceService complianceService,
+			MergeGateEvaluator mergeGates) {
 		this.branches = branches;
 		this.commits = commits;
 		this.blocks = blocks;
@@ -109,6 +111,7 @@ public class VersionControlService {
 		this.tags = tags;
 		this.accessService = accessService;
 		this.complianceService = complianceService;
+		this.mergeGates = mergeGates;
 	}
 
 	/** FR-2.1 (Must): Save document state as a commit. */
@@ -210,6 +213,9 @@ public class VersionControlService {
 				.filter(value -> !value.isDeleted())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active branch not found"));
 		accessService.requireDocumentPermission(actorId, branch.getDocumentId(), requiredPermission);
+		if (requiredPermission != Permission.MERGE) {
+			mergeGates.requireDirectCommitAllowed(branch.getId());
+		}
 		if (branch.getHeadCommitId() == null) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch has no commit to continue from");
 		}
@@ -259,6 +265,7 @@ public class VersionControlService {
 
 		complianceService.runChecksOnCommit(actorId, commit.getId());
 		complianceService.runChecksForChangeRequestsOnBranch(actorId, branch.getId());
+		mergeGates.invalidateForNewCommit(branch.getId());
 		return CommitResponse.from(commit);
 	}
 
@@ -729,7 +736,8 @@ public class VersionControlService {
 
 	/**
 	 * FR-2.6 (Must): Make a version the document's approved, official version, replacing the previous one, so there
-	 * is exactly one. Only versions in the default branch's history can be approved. Needs SET_APPROVED_VERSION.
+	 * is exactly one. Only versions in the default branch's history can be approved, and only
+	 * if that branch's merge gates are met (FR-6.2, FR-6.3). Needs SET_APPROVED_VERSION.
 	 */
 	@Transactional
 	public ApprovedVersionResponse setApprovedVersion(UUID actorId, SetApprovedVersionRequest request) {
@@ -758,6 +766,7 @@ public class VersionControlService {
 		if (!reachableFrom(defaultHead, byId).contains(commit.getId())) {
 			throw badRequest("Only versions in the default branch's history can be approved. Merge the change first");
 		}
+		mergeGates.requirePublishAllowed(document, commit.getId());
 
 		// Keep the commits' approval flags in step with the document's single approved version.
 		for (Commit flagged : byId.values()) {

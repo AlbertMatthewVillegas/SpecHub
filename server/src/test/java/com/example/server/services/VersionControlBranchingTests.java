@@ -76,6 +76,8 @@ class VersionControlBranchingTests {
 	private AccessService accessService;
 	@Mock
 	private ComplianceService complianceService;
+	@Mock
+	private MergeGateEvaluator mergeGates;
 
 	private VersionControlService service;
 	private final UUID actorId = UUID.randomUUID();
@@ -87,7 +89,7 @@ class VersionControlBranchingTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates);
 		document.setId(UUID.randomUUID());
 		initial = commit(null, Instant.parse("2026-01-01T00:00:00Z"), "Initial document creation");
 		main = branch("main", initial, Instant.parse("2026-01-01T00:00:00Z"));
@@ -360,6 +362,17 @@ class VersionControlBranchingTests {
 		assertEquals(VersionControlService.NOT_APPROVED_WARNING, VersionControlService.nonApprovedWarning(document, initial.getId()));
 		verify(accessService, org.mockito.Mockito.times(2))
 				.requireDocumentPermission(actorId, document.getId(), Permission.SET_APPROVED_VERSION);
+	}
+
+	@Test
+	void aVersionThatDoesNotMeetTheGatesCannotBeApproved() {
+		org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.LOCKED))
+				.when(mergeGates).requirePublishAllowed(document, initial.getId());
+
+		assertEquals(HttpStatus.LOCKED, assertThrows(ResponseStatusException.class, () -> service.setApprovedVersion(actorId,
+				new SetApprovedVersionRequest(document.getId(), initial.getId(), null))).getStatusCode());
+		assertEquals(null, document.getApprovedCommitId());
+		assertFalse(initial.isApproved());
 	}
 
 	@Test

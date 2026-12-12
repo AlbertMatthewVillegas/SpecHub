@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { BadgeCheck, ExternalLink, GitMerge, RefreshCw, ShieldAlert, ShieldCheck, Undo2, X } from 'lucide-react'
+import { ExternalLink, GitMerge, RefreshCw, ShieldAlert, ShieldCheck, Undo2, X } from 'lucide-react'
 import authService from '../../services/authservice'
 import {
   CHANGE_REQUEST_REASON_MAX,
   MERGE_RATIONALE_MAX,
-  type ChangeRequestDetail,
 } from '../../services/changeRequestService'
-import versionControlService from '../../services/versionControlService'
+import MergeGatePanel from '../merge-gates/MergeGatePanel'
 import formatCommitTime from '../word-editor/history/formatCommitTime'
 import ChangesTab from './ChangesTab'
 import ConflictsTab from './ConflictsTab'
@@ -32,46 +31,6 @@ function editorLink(documentId: string, branchId: string | null, commitId?: stri
   }
   const query = params.toString()
   return `/documents/${encodeURIComponent(documentId)}/editor${query ? `?${query}` : ''}`
-}
-
-/** FR-2.6 after FR-4.4: Offers to make a merge into the default branch the approved version. */
-function ApproveMergedVersion({ detail }: { detail: ChangeRequestDetail }) {
-  const [state, setState] = useState<{ busy: boolean, done: boolean, message: string, tone: 'info' | 'error' } | null>(null)
-
-  async function approve() {
-    if (!detail.mergedCommitId) {
-      return
-    }
-    setState({ busy: true, done: false, message: '', tone: 'info' })
-    try {
-      const current = await versionControlService.getApprovedVersion(detail.documentId)
-      if (current.commitId === detail.mergedCommitId) {
-        setState({ busy: false, done: true, message: 'This version is already the approved version.', tone: 'info' })
-        return
-      }
-      await versionControlService.setApprovedVersion(detail.documentId, detail.mergedCommitId, current.commitId)
-      setState({ busy: false, done: true, message: 'The merged version is now the approved version.', tone: 'info' })
-    } catch (error: unknown) {
-      setState({ busy: false, done: false, message: error instanceof Error ? error.message : 'Unable to approve this version.', tone: 'error' })
-    }
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        className="inline-flex items-center gap-1.5 rounded-md border border-[#26443c]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#26443c] hover:bg-[#eef3ea] disabled:opacity-50"
-        disabled={state?.busy || state?.done}
-        onClick={() => void approve()}
-        type="button"
-      >
-        <BadgeCheck aria-hidden="true" size={13} />
-        {state?.busy ? 'Approving...' : 'Make this the approved version'}
-      </button>
-      {state?.message && (
-        <span className={`text-xs ${state.tone === 'error' ? 'text-red-800' : 'text-[#26443c]'}`} role="status">{state.message}</span>
-      )}
-    </div>
-  )
 }
 
 /** FR-4.1 to FR-4.6: A change request: its changes, conflicts and discussion, and merging or closing it. */
@@ -221,7 +180,6 @@ function ChangeRequestPage() {
                     <ExternalLink aria-hidden="true" size={12} />
                     View the merged version
                   </Link>
-                  {mergedIntoDefault && permissions.includes('SET_APPROVED_VERSION') && <ApproveMergedVersion detail={detail} />}
                 </div>
               )}
             </div>
@@ -237,6 +195,13 @@ function ChangeRequestPage() {
         </div>
       )}
       {state.loadError && detail && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{state.loadError}</p>}
+
+      {(isOpen || mergedIntoDefault) && (
+        <section aria-labelledby="merge-gates-heading" className="mt-4 rounded-xl border border-black/10 bg-white px-4 py-4">
+          <h2 className="mb-3 text-sm font-semibold" id="merge-gates-heading">Review and merge gates</h2>
+          <MergeGatePanel changeRequestId={detail.id} onChanged={state.reload} refreshKey={`${state.loadedKey}:${detail.status}`} />
+        </section>
+      )}
 
       <div className="mt-6 overflow-hidden rounded-xl border border-black/10 bg-white">
         <div className="flex gap-1 border-b border-black/10 px-3" role="tablist">

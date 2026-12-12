@@ -174,7 +174,9 @@ const errorMessages: Record<string, Partial<Record<number, string>>> = {
     409: `${branchesMoved} If the request was closed meanwhile, it can no longer be changed.`,
   },
   'merge the change request': {
-    409: 'This change request cannot be merged: a branch has changed since you reviewed it, a conflict is not resolved, the target branch is protected, or the request is already closed. Reload it and try again.',
+    403: 'You cannot merge this change request. Your role, or the groups chosen for the target branch, do not allow it.',
+    409: 'This change request cannot be merged: a branch has changed since you reviewed it, a conflict is not resolved, or the request is already closed. Reload it and try again.',
+    423: 'The target branch is protected and its merge gates are not met: it still needs approvals or passing compliance checks.',
   },
   'comment on the change request': {
     400: `Comments are 1 to ${CHANGE_REQUEST_COMMENT_MAX} characters.`,

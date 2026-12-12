@@ -36,7 +36,6 @@ import com.example.server.entities.EntityEnums.ConflictResolutionChoice;
 import com.example.server.entities.EntityEnums.DocumentBlockType;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.MergeConflict;
-import com.example.server.repositories.BranchProtectionRepository;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.ChangeRequestCommentRepository;
 import com.example.server.repositories.ChangeRequestRepository;
@@ -80,7 +79,7 @@ class ChangeRequestServiceTests {
 	@Mock
 	private ComplianceCheckRunRepository complianceRuns;
 	@Mock
-	private BranchProtectionRepository branchProtections;
+	private MergeGateEvaluator mergeGates;
 	@Mock
 	private AccessService accessService;
 	@Mock
@@ -103,7 +102,8 @@ class ChangeRequestServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new ChangeRequestService(branches, changeRequests, conflictRepository, commentRepository, blocks, commits,
-				documents, users, complianceRuns, branchProtections, accessService, complianceService, versionControl);
+				documents, users, complianceRuns, mergeGates, accessService, complianceService, versionControl);
+		when(mergeGates.mayMergeInto(any(), any())).thenReturn(true);
 		source = branch("supplier-review", sourceHead);
 		target = branch("main", targetHead);
 		changeRequest = new ChangeRequest();
@@ -247,7 +247,7 @@ class ChangeRequestServiceTests {
 	}
 
 	@Test
-	void mergingNeedsMergePermissionAndAnUnprotectedTarget() {
+	void mergingNeedsMergePermissionAndTheTargetsGatesToBeMet() {
 		when(versionControl.isInHistory(documentId, sourceHead, targetHead)).thenReturn(false);
 		org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
 				.when(accessService).requireDocumentPermission(actorId, documentId, Permission.MERGE);
@@ -255,9 +255,34 @@ class ChangeRequestServiceTests {
 				changeRequest.getId(), new MergeChangeRequestRequest(sourceHead, targetHead, null))).getStatusCode());
 
 		org.mockito.Mockito.reset(accessService);
-		when(branchProtections.existsByBranchId(target.getId())).thenReturn(true);
-		assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> service.mergeChangeRequest(actorId,
+		org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.LOCKED))
+				.when(mergeGates).requireMergeAllowed(changeRequest);
+		assertEquals(HttpStatus.LOCKED, assertThrows(ResponseStatusException.class, () -> service.mergeChangeRequest(actorId,
 				changeRequest.getId(), new MergeChangeRequestRequest(sourceHead, targetHead, null))).getStatusCode());
+		verify(versionControl, never()).createMergeCommit(any(), any(), any(), any(), any(), anyList());
+	}
+
+	@Test
+	void onlyTheTargetsMergerGroupsCanMerge() {
+		content.put(targetHead, blocks(targetHead, "Scope", "Deliver in 30 days", "Pay in 60 days", "Warranty 1 year"));
+		when(mergeGates.mayMergeInto(target.getId(), actorId)).thenReturn(false);
+
+		assertEquals(false, service.detectConflicts(actorId, changeRequest.getId()).canMerge());
+		assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> service.mergeChangeRequest(actorId,
+				changeRequest.getId(), new MergeChangeRequestRequest(sourceHead, targetHead, null))).getStatusCode());
+		verify(versionControl, never()).createMergeCommit(any(), any(), any(), any(), any(), anyList());
+	}
+
+	@Test
+	void unmetGatesAreTheReasonACleanMergeIsBlocked() {
+		content.put(targetHead, blocks(targetHead, "Scope", "Deliver in 30 days", "Pay in 60 days", "Warranty 1 year"));
+		when(mergeGates.blockers(changeRequest)).thenReturn(List.of("1 more approval is needed"));
+
+		var status = service.detectConflicts(actorId, changeRequest.getId());
+
+		assertEquals("CLEAN", status.state());
+		assertEquals(false, status.canMerge());
+		assertEquals("1 more approval is needed", status.blockedReason());
 	}
 
 	@Test

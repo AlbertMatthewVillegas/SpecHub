@@ -203,12 +203,14 @@ const errorMessages: Record<string, Partial<Record<number, string>>> = {
   'set the approved version': {
     400: 'Only versions in the default branch\'s history can be approved. Merge the change into the default branch first.',
     409: 'Someone approved another version since this page was loaded. Refresh the history and try again.',
+    423: 'The default branch is protected, and this version does not have the approvals or passing compliance checks it requires.',
   },
   'compare versions': { 404: 'One of these versions could not be found.' },
   'restore version': {
     400: 'This version could not be restored. Check the change description; the latest version cannot be restored onto itself.',
     404: 'This version or branch could not be found.',
     409: 'Someone saved a newer version of this branch. Go back to the latest version and try again.',
+    423: 'This branch is protected. Restore the version on another branch and propose it in a change request.',
   },
 }
 

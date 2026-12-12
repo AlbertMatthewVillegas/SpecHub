@@ -1,6 +1,8 @@
-import { Link, Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
 import authService from '../../services/authservice'
+import MergeGateSettings from '../merge-gates/MergeGateSettings'
+import DocumentSettingsNav, { type DocumentSettingsSection } from './components/DocumentSettingsNav'
 import GroupManagement from './GroupManagement'
 import useDocumentSettingsAccess from './useDocumentSettingsAccess'
 
@@ -8,6 +10,8 @@ function DocumentOptions() {
   const user = authService.getCurrentUser()
   const { documentId } = useParams()
   const access = useDocumentSettingsAccess(documentId ?? '', user?.id ?? '')
+  const [searchParams] = useSearchParams()
+  const section: DocumentSettingsSection = searchParams.get('section') === 'merge-gates' ? 'merge-gates' : 'access'
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -29,7 +33,7 @@ function DocumentOptions() {
         </Link>
       </header>
 
-      <section className="mx-auto w-[calc(100%-40px)] max-w-3xl py-14 sm:py-20">
+      <section className="mx-auto w-[calc(100%-40px)] max-w-6xl py-14 sm:py-20">
         <span className="text-[10px] font-bold tracking-[1.4px] text-[#737077] uppercase">DOCUMENT OPTIONS</span>
         <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Document settings</h1>
         <p className="mt-3 break-all text-sm leading-7 text-[#77747b]">Document ID: {documentId}</p>
@@ -40,20 +44,27 @@ function DocumentOptions() {
         )}
         {access.error && <p className="mt-10 text-sm text-red-700" role="alert">{access.error}</p>}
         {!access.isLoading && !access.error && (
-          <>
-            {!access.canManage && (
-              <p className="mt-4 text-sm text-[#77747b]">
-                You can view access groups. Only document administrators can make changes.
-              </p>
-            )}
-            <GroupManagement
-              canManage={access.canManage}
-              documentId={documentId}
-              documentUsers={access.documentUsers}
-              key={documentId}
-              onDocumentUserUpdated={access.updateDocumentUser}
-            />
-          </>
+          <div className="mt-10 grid items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
+            <DocumentSettingsNav current={section} />
+            {section === 'merge-gates'
+              ? <MergeGateSettings documentId={documentId} key={documentId} />
+              : (
+                <div>
+                  {!access.canManage && (
+                    <p className="mb-4 text-sm text-[#77747b]">
+                      You can view access groups. Only document administrators can make changes.
+                    </p>
+                  )}
+                  <GroupManagement
+                    canManage={access.canManage}
+                    documentId={documentId}
+                    documentUsers={access.documentUsers}
+                    key={documentId}
+                    onDocumentUserUpdated={access.updateDocumentUser}
+                  />
+                </div>
+              )}
+          </div>
         )}
       </section>
     </main>
