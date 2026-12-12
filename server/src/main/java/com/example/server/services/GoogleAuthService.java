@@ -70,6 +70,8 @@ public class GoogleAuthService {
 					"Only verified Gmail accounts are allowed");
 		}
 
+		email = email.toLowerCase(Locale.ROOT);
+
 		String subject = payload.getSubject();
 		if (subject == null || subject.isBlank()) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google credential");
@@ -96,7 +98,7 @@ public class GoogleAuthService {
 		}
 
 		user.setGoogleSubjectId(subject);
-		user.setEmail(email.toLowerCase(Locale.ROOT));
+		user.setEmail(email);
 		user.setDisplayName(stringClaim(payload, "name"));
 		user.setAvatarUrl(stringClaim(payload, "picture"));
 		user.setLastLoginAt(now);
@@ -104,7 +106,9 @@ public class GoogleAuthService {
 
 		return new AuthResponse(
 				jwtTokenService.issueToken(savedUser.getId()),
-				new AuthResponse.UserInfo(savedUser.getId(), savedUser.getEmail(), savedUser.getDisplayName()));
+				new AuthResponse.UserInfo(
+						savedUser.getId(), savedUser.getEmail(), savedUser.getDisplayName(),
+						savedUser.getPasswordHash() != null));
 	}
 
 	private static String stringClaim(GoogleIdToken.Payload payload, String name) {

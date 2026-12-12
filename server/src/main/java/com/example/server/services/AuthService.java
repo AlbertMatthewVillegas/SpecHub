@@ -3,6 +3,7 @@ package com.example.server.services;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -27,16 +28,19 @@ public class AuthService {
 	private final RevokedAccessTokenRepository revokedTokens;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
+	private final PasswordResetService passwordResetService;
 
 	public AuthService(
 			UserRepository users,
 			RevokedAccessTokenRepository revokedTokens,
 			PasswordEncoder passwordEncoder,
-			JwtTokenService jwtTokenService) {
+			JwtTokenService jwtTokenService,
+			PasswordResetService passwordResetService) {
 		this.users = users;
 		this.revokedTokens = revokedTokens;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
+		this.passwordResetService = passwordResetService;
 	}
 
 	public AuthResponse login(String email, String password) {
@@ -52,11 +56,21 @@ public class AuthService {
 		return createAuthResponse(users.save(user));
 	}
 
-	public AuthResponse register(String name, String email, String password) {
+	/**
+	 * Creates a password account. If the email belongs to an account that has no password yet
+	 * (created through Google), a set-password link is emailed to its owner and the result is empty:
+	 * the caller has not proven they own the address, so the submitted password must not be stored.
+	 */
+	public Optional<AuthResponse> register(String name, String email, String password) {
 		String normalizedName = name == null ? "" : name.trim();
 		String normalizedEmail = normalizeEmail(email);
 		validateRegistration(normalizedName, normalizedEmail, password);
-		if (users.findByEmail(normalizedEmail).isPresent()) {
+		User existingUser = users.findByEmail(normalizedEmail).orElse(null);
+		if (existingUser != null) {
+			if (existingUser.isActive() && existingUser.getPasswordHash() == null) {
+				passwordResetService.requestReset(normalizedEmail);
+				return Optional.empty();
+			}
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already exists for this email");
 		}
 
@@ -71,7 +85,7 @@ public class AuthService {
 		user.setLastLoginAt(now);
 
 		try {
-			return createAuthResponse(users.save(user));
+			return Optional.of(createAuthResponse(users.save(user)));
 		} catch (DataIntegrityViolationException exception) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"An account already exists for this email", exception);
@@ -87,16 +101,15 @@ public class AuthService {
 
 		User user = users.findByIdForUpdate(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required"));
-		if (user.getPasswordHash() == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"Password changes are unavailable for this account");
-		}
-		if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
-		}
-		if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"New password must be different from your current password");
+		// Accounts created through Google have no password yet, so there is nothing to verify.
+		if (user.getPasswordHash() != null) {
+			if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+			}
+			if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"New password must be different from your current password");
+			}
 		}
 
 		user.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -116,7 +129,8 @@ public class AuthService {
 	private AuthResponse createAuthResponse(User user) {
 		return new AuthResponse(
 				jwtTokenService.issueToken(user.getId()),
-				new AuthResponse.UserInfo(user.getId(), user.getEmail(), user.getDisplayName()));
+				new AuthResponse.UserInfo(
+						user.getId(), user.getEmail(), user.getDisplayName(), user.getPasswordHash() != null));
 	}
 
 	private static void validateRegistration(String name, String email, String password) {

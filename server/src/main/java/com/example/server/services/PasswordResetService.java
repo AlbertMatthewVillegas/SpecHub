@@ -106,11 +106,12 @@ public class PasswordResetService {
 		resetToken.setExpiresAt(now.plus(TOKEN_LIFETIME_MINUTES, ChronoUnit.MINUTES));
 		tokens.save(resetToken);
 
+		String action = user.getPasswordHash() == null ? "set" : "reset";
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(mailFrom);
 		message.setTo(user.getEmail());
-		message.setSubject("Reset your Spechub password");
-		message.setText("We received a request to reset your Spechub password.\n\n"
+		message.setSubject((user.getPasswordHash() == null ? "Set" : "Reset") + " your Spechub password");
+		message.setText("We received a request to " + action + " your Spechub password.\n\n"
 				+ "Use this link within 30 minutes to choose a new password:\n"
 				+ clientOrigin + "/reset-password?token=" + rawToken
 				+ "\n\nIf you did not request this, you can ignore this email.");

@@ -2,6 +2,7 @@ export type AuthUser = {
   id: string
   email: string
   name: string | null
+  hasPassword?: boolean
 }
 
 type AuthResponse = {
@@ -34,6 +35,7 @@ function isAuthUser(value: unknown): value is AuthUser {
     && typeof value.email === 'string'
     && 'name' in value
     && (typeof value.name === 'string' || value.name === null)
+    && (!('hasPassword' in value) || typeof value.hasPassword === 'boolean')
 }
 
 function isAuthResponse(value: unknown): value is AuthResponse {
@@ -60,7 +62,7 @@ function getAuthError(endpoint: AuthEndpoint, status: number) {
   if (status === 401) {
     return endpoint === 'google'
       ? 'Google sign-in failed. Please try again.'
-      : 'Invalid email or password.'
+      : 'Invalid email or password. If you signed up with Google, use "Forgot password?" to set a password.'
   }
   if (status === 409) {
     return 'An account already exists for this email.'
@@ -73,13 +75,15 @@ function getAuthError(endpoint: AuthEndpoint, status: number) {
     : 'Unable to authenticate. Please try again.'
 }
 
-async function requestAuth(endpoint: AuthEndpoint, body: object): Promise<AuthResponse> {
-  const response = await fetch(`${apiBaseUrl}/api/auth/${endpoint}`, {
+function postAuth(endpoint: AuthEndpoint, body: object): Promise<Response> {
+  return fetch(`${apiBaseUrl}/api/auth/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
 
+async function storeAuthResponse(endpoint: AuthEndpoint, response: Response): Promise<AuthResponse> {
   if (!response.ok) {
     throw new Error(getAuthError(endpoint, response.status))
   }
@@ -94,9 +98,21 @@ async function requestAuth(endpoint: AuthEndpoint, body: object): Promise<AuthRe
   return result
 }
 
+async function requestAuth(endpoint: AuthEndpoint, body: object): Promise<AuthResponse> {
+  return storeAuthResponse(endpoint, await postAuth(endpoint, body))
+}
+
 const authService = {
   login: (credentials: LoginCredentials) => requestAuth('login', credentials),
-  register: (credentials: RegistrationCredentials) => requestAuth('register', credentials),
+  async register(credentials: RegistrationCredentials): Promise<'signed-in' | 'password-link-sent'> {
+    const response = await postAuth('register', credentials)
+    // The email belongs to a Google account, so its owner was emailed a set-password link.
+    if (response.status === 202) {
+      return 'password-link-sent'
+    }
+    await storeAuthResponse('register', response)
+    return 'signed-in'
+  },
   loginWithGoogle: (credential: string) => requestAuth('google', { credential }),
   getAccessToken(): string | null {
     return sessionStorage.getItem(accessTokenKey)
@@ -160,6 +176,11 @@ const authService = {
         throw new Error(message)
       }
       throw new Error('Unable to change your password. Please try again.')
+    }
+
+    const user = authService.getCurrentUser()
+    if (user) {
+      sessionStorage.setItem(userKey, JSON.stringify({ ...user, hasPassword: true }))
     }
   },
   getCurrentUser(): AuthUser | null {

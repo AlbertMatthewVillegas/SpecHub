@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import authService from '../../services/authservice'
 
 function useChangePassword() {
+  const [hasPassword, setHasPassword] = useState(() => authService.getCurrentUser()?.hasPassword ?? true)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -30,7 +31,10 @@ function useChangePassword() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmation('')
-      setSuccess('Your password has been changed.')
+      setSuccess(hasPassword
+        ? 'Your password has been changed.'
+        : 'Your password has been set. You can now log in with your email or Google.')
+      setHasPassword(true)
     } catch (caughtError) {
       setError(caughtError instanceof TypeError
         ? 'Cannot reach the server. Check that the backend is running.'
@@ -43,6 +47,7 @@ function useChangePassword() {
   }
 
   return {
+    hasPassword,
     currentPassword,
     setCurrentPassword,
     newPassword,

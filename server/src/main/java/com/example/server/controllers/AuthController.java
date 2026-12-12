@@ -45,8 +45,11 @@ public class AuthController {
 	}
 
 	@PostMapping("/register")
-	public AuthResponse register(@RequestBody RegisterRequest request) {
-		return authService.register(request.name(), request.email(), request.password());
+	public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
+		// 202: the email belongs to a Google account, so a set-password link was emailed instead.
+		return authService.register(request.name(), request.email(), request.password())
+				.map(ResponseEntity::ok)
+				.orElseGet(() -> ResponseEntity.accepted().build());
 	}
 
 	@PostMapping("/password-reset/request")

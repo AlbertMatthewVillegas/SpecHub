@@ -15,8 +15,8 @@ This document maps the services in SpecHub to the functional requirements in the
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
 | Implemented | `login(email, password)` | FR-7.1, NFR-SEC.1 | Verifies the normalized email and encoded password, loads the user, updates the last-login time, and issues a JWT. |
-| Implemented | `register(name, email, password)` | NFR-SEC.1 | Validates the user details, prevents duplicate email addresses, creates an active user, and issues a JWT. |
-| Implemented | `changePassword(...)` | NFR-SEC.6 | Verifies the current password, validates the new password, and updates the encoded password. |
+| Implemented | `register(name, email, password)` | NFR-SEC.1 | Validates the user details, prevents duplicate email addresses, creates an active user, and issues a JWT. If the email belongs to a Google account without a password, emails its owner a set-password link instead. |
+| Implemented | `changePassword(...)` | NFR-SEC.6 | Verifies the current password (skipped when a Google account has none yet), validates the new password, and updates the encoded password. |
 | Implemented | `logout(token)` | NFR-SEC.1 | The dashboard calls the logout endpoint; the server stores a hash of the token until it expires, and the JWT authentication filter rejects revoked tokens. The client also clears its stored token and user. |
 
 ## GoogleAuthService
