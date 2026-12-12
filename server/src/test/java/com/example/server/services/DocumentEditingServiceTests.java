@@ -55,7 +55,6 @@ import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.DraftSnapshotRepository;
 import com.example.server.repositories.GroupMembershipRepository;
-import com.example.server.repositories.GroupRepository;
 import com.example.server.repositories.ImportExportRecordRepository;
 import com.example.server.repositories.UserRepository;
 import com.example.server.versioncontrol.dto.CommitResponse;
@@ -80,8 +79,6 @@ class DocumentEditingServiceTests {
 	private BranchRepository branches;
 	@Mock
 	private CommitRepository commits;
-	@Mock
-	private GroupRepository groups;
 	@Mock
 	private GroupMembershipRepository memberships;
 	@Mock
@@ -114,7 +111,7 @@ class DocumentEditingServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new DocumentService(
-				documents, branches, commits, groups, memberships, roleAssignments, complianceService,
+				documents, branches, commits, memberships, roleAssignments, complianceService,
 				blocks, comments, drafts, importExportRecords, users, accessService, versionControl);
 		document = new Document();
 		document.setId(documentId);

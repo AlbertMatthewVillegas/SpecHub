@@ -13,6 +13,7 @@ import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
+import com.example.server.access.dto.SetGroupRoleRequest;
 import com.example.server.services.AccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -87,6 +88,15 @@ public class AccessController {
 		return accessService.renameGroup(userId, documentId, groupId, request);
 	}
 
+	@PutMapping("/documents/{documentId}/groups/{groupId}/role")
+	public GroupResponse setGroupRole(
+			@AuthenticationPrincipal UUID userId,
+			@PathVariable UUID documentId,
+			@PathVariable UUID groupId,
+			@RequestBody SetGroupRoleRequest request) {
+		return accessService.setGroupRole(userId, documentId, groupId, request);
+	}
+
 	@DeleteMapping("/documents/{documentId}/groups/{groupId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void deleteGroup(
@@ -136,16 +146,6 @@ public class AccessController {
 	@GetMapping("/documents/assert-access")
 	public void assertDocumentAccess() {
 		accessService.assertDocumentAccess();
-	}
-
-	@PostMapping("/documents/roles")
-	public void grantDocumentRole() {
-		accessService.grantDocumentRole();
-	}
-
-	@DeleteMapping("/documents/roles")
-	public void revokeDocumentRole() {
-		accessService.revokeDocumentRole();
 	}
 
 	@GetMapping("/actions/allowed")

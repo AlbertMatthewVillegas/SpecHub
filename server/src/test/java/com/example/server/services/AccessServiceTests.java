@@ -20,6 +20,7 @@ import com.example.server.access.dto.DocumentAccessUserResponse;
 import com.example.server.access.dto.GroupResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
+import com.example.server.access.dto.SetGroupRoleRequest;
 import com.example.server.entities.BranchProtection;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentRoleAssignment;
@@ -142,7 +143,6 @@ class AccessServiceTests {
 		when(documents.findById(documentId)).thenReturn(Optional.of(document));
 		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
 				.thenReturn(java.util.List.of(complianceRole));
-		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of());
 
 		assertDoesNotThrow(() -> service.requireComplianceManager(officerId, documentId));
 	}
@@ -325,7 +325,7 @@ class AccessServiceTests {
 	}
 
 	@Test
-	void documentGroupMemberCanViewGroups() {
+	void memberOfAGroupWithARoleCanViewGroups() {
 		UUID memberId = UUID.randomUUID();
 		UUID ownerId = UUID.randomUUID();
 		UUID documentId = UUID.randomUUID();
@@ -337,15 +337,191 @@ class AccessServiceTests {
 		group.setId(groupId);
 		group.setDocumentId(documentId);
 		group.setName("Reviewers");
+		DocumentRoleAssignment groupRole = new DocumentRoleAssignment();
+		groupRole.setDocumentId(documentId);
+		groupRole.setGroupId(groupId);
+		groupRole.setRole(Role.REVIEWER);
 		when(documents.findById(documentId)).thenReturn(Optional.of(document));
 		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)).thenReturn(java.util.List.of(group));
-		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of());
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(groupRole));
 		when(memberships.existsByGroupIdAndUserId(groupId, memberId)).thenReturn(true);
 
 		java.util.List<GroupResponse> result = service.getGroups(memberId, documentId);
 
 		assertEquals(1, result.size());
 		assertEquals(groupId, result.get(0).id());
+	}
+
+	@Test
+	void groupMemberWithoutARoleHasNoDocumentAccess() {
+		UUID memberId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID memberGroupId = UUID.randomUUID();
+		UUID otherGroupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(UUID.randomUUID());
+		Group memberGroup = new Group();
+		memberGroup.setId(memberGroupId);
+		memberGroup.setDocumentId(documentId);
+		Group otherGroup = new Group();
+		otherGroup.setId(otherGroupId);
+		otherGroup.setDocumentId(documentId);
+		DocumentRoleAssignment otherGroupRole = new DocumentRoleAssignment();
+		otherGroupRole.setDocumentId(documentId);
+		otherGroupRole.setGroupId(otherGroupId);
+		otherGroupRole.setRole(Role.REVIEWER);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId))
+				.thenReturn(java.util.List.of(memberGroup, otherGroup));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(otherGroupRole));
+		// Lenient: the member is in a group of the document, but access must not depend on that alone.
+		org.mockito.Mockito.lenient()
+				.when(memberships.existsByGroupIdAndUserId(memberGroupId, memberId)).thenReturn(true);
+		when(memberships.existsByGroupIdAndUserId(otherGroupId, memberId)).thenReturn(false);
+
+		for (org.junit.jupiter.api.function.Executable action : java.util.List.<org.junit.jupiter.api.function.Executable>of(
+				() -> service.requireDocumentAccess(memberId, documentId),
+				() -> service.getGroups(memberId, documentId),
+				() -> service.getDocumentUsers(memberId, documentId),
+				() -> service.getGroupMembers(memberId, documentId, memberGroupId))) {
+			assertEquals(HttpStatus.FORBIDDEN,
+					assertThrows(ResponseStatusException.class, action).getStatusCode());
+		}
+	}
+
+	@Test
+	void administratorGivesAGroupARoleReplacingTheOldOne() {
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Group group = documentGroup(documentId);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(groups.findByIdAndDocumentId(group.getId(), documentId)).thenReturn(Optional.of(group));
+
+		GroupResponse response = service.setGroupRole(
+				ownerId, documentId, group.getId(), new SetGroupRoleRequest(Role.REVIEWER));
+
+		assertEquals(Role.REVIEWER, response.role());
+		ArgumentCaptor<DocumentRoleAssignment> saved = ArgumentCaptor.forClass(DocumentRoleAssignment.class);
+		org.mockito.InOrder order = org.mockito.Mockito.inOrder(roleAssignments);
+		order.verify(roleAssignments).deleteAllByDocumentIdAndGroupId(documentId, group.getId());
+		order.verify(roleAssignments).save(saved.capture());
+		assertEquals(documentId, saved.getValue().getDocumentId());
+		assertEquals(group.getId(), saved.getValue().getGroupId());
+		assertEquals(null, saved.getValue().getUserId());
+		assertEquals(Role.REVIEWER, saved.getValue().getRole());
+		assertEquals(ownerId, saved.getValue().getGrantedById());
+	}
+
+	@Test
+	void administratorRemovesAGroupsRole() {
+		UUID ownerId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Group group = documentGroup(documentId);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(groups.findByIdAndDocumentId(group.getId(), documentId)).thenReturn(Optional.of(group));
+
+		GroupResponse response = service.setGroupRole(
+				ownerId, documentId, group.getId(), new SetGroupRoleRequest(null));
+
+		assertEquals(null, response.role());
+		verify(roleAssignments).deleteAllByDocumentIdAndGroupId(documentId, group.getId());
+		verify(roleAssignments, never()).save(any());
+	}
+
+	@Test
+	void groupRolesAreSetOnlyByAdministratorsOnTheDocumentsOwnGroups() {
+		UUID ownerId = UUID.randomUUID();
+		UUID editorId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		UUID otherDocumentsGroupId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		DocumentRoleAssignment editorRole = new DocumentRoleAssignment();
+		editorRole.setDocumentId(documentId);
+		editorRole.setUserId(editorId);
+		editorRole.setRole(Role.EDITOR);
+		when(documents.existsByIdAndOwnerId(documentId, ownerId)).thenReturn(true);
+		when(documents.existsByIdAndOwnerId(documentId, editorId)).thenReturn(false);
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId))
+				.thenReturn(java.util.List.of(editorRole));
+		when(groups.findByIdAndDocumentId(otherDocumentsGroupId, documentId)).thenReturn(Optional.empty());
+		SetGroupRoleRequest request = new SetGroupRoleRequest(Role.ADMINISTRATOR);
+
+		assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+				() -> service.setGroupRole(editorId, documentId, otherDocumentsGroupId, request)).getStatusCode());
+		assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+				() -> service.setGroupRole(ownerId, documentId, otherDocumentsGroupId, request)).getStatusCode());
+		verify(roleAssignments, never()).deleteAllByDocumentIdAndGroupId(any(), any());
+		verify(roleAssignments, never()).save(any());
+	}
+
+	/** FR-8.7: a member of two groups has the permissions of both groups' roles. */
+	@Test
+	void memberOfSeveralGroupsHasTheirCombinedPermissions() {
+		UUID ownerId = UUID.randomUUID();
+		UUID memberId = UUID.randomUUID();
+		UUID documentId = UUID.randomUUID();
+		Document document = new Document();
+		document.setId(documentId);
+		document.setOwnerId(ownerId);
+		Group editors = documentGroup(documentId);
+		Group reviewers = documentGroup(documentId);
+		User owner = new User();
+		owner.setId(ownerId);
+		owner.setEmail("owner@example.com");
+		User member = new User();
+		member.setId(memberId);
+		member.setEmail("member@example.com");
+		when(documents.findById(documentId)).thenReturn(Optional.of(document));
+		when(groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId))
+				.thenReturn(java.util.List.of(editors, reviewers));
+		when(roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)).thenReturn(java.util.List.of(
+				groupRole(documentId, editors, Role.EDITOR), groupRole(documentId, reviewers, Role.REVIEWER)));
+		for (Group group : java.util.List.of(editors, reviewers)) {
+			GroupMembership membership = new GroupMembership();
+			membership.setGroupId(group.getId());
+			membership.setUserId(memberId);
+			when(memberships.findAllByGroupIdOrderByAddedAtAsc(group.getId()))
+					.thenReturn(java.util.List.of(membership));
+		}
+		when(memberships.existsByGroupIdAndUserId(editors.getId(), memberId)).thenReturn(true);
+		when(users.findAllById(any())).thenReturn(java.util.List.of(owner, member));
+		when(rolePermissions.findAllByRoleIn(any())).thenReturn(java.util.List.of(
+				rolePermission(Role.EDITOR, Permission.EDIT), rolePermission(Role.REVIEWER, Permission.APPROVE)));
+
+		assertEquals(java.util.List.of(Permission.EDIT, Permission.APPROVE),
+				service.getDocumentPermissions(memberId, documentId));
+		assertDoesNotThrow(() -> service.requireDocumentPermission(memberId, documentId, Permission.APPROVE));
+		assertEquals(java.util.List.of(Role.EDITOR, Role.REVIEWER),
+				service.getGroups(memberId, documentId).stream().map(GroupResponse::role).toList());
+	}
+
+	private static Group documentGroup(UUID documentId) {
+		Group group = new Group();
+		group.setId(UUID.randomUUID());
+		group.setDocumentId(documentId);
+		group.setName("Group");
+		return group;
+	}
+
+	private static DocumentRoleAssignment groupRole(UUID documentId, Group group, Role role) {
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setDocumentId(documentId);
+		assignment.setGroupId(group.getId());
+		assignment.setRole(role);
+		return assignment;
+	}
+
+	private static RolePermission rolePermission(Role role, Permission permission) {
+		RolePermission rolePermission = new RolePermission();
+		rolePermission.setRole(role);
+		rolePermission.setPermission(permission);
+		return rolePermission;
 	}
 
 	@Test

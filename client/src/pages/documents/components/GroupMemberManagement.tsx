@@ -10,7 +10,7 @@ type GroupMemberManagementProps = {
   groupId: string
   canManage: boolean
   documentUsers: DocumentAccessUser[]
-  onDocumentUserUpdated: (user: DocumentAccessUser) => void
+  onAccessChanged: () => void
 }
 
 function GroupMemberManagement({
@@ -18,9 +18,9 @@ function GroupMemberManagement({
   groupId,
   canManage,
   documentUsers,
-  onDocumentUserUpdated,
+  onAccessChanged,
 }: GroupMemberManagementProps) {
-  const state = useGroupMemberManagement(documentId, groupId, documentUsers, onDocumentUserUpdated)
+  const state = useGroupMemberManagement(documentId, groupId, documentUsers, onAccessChanged)
 
   return (
     <section

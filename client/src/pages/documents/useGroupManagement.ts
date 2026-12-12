@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Group } from '../../entities/access'
+import type { Role } from '../../entities/common'
 import accessService from '../../services/accessService'
 
-function useGroupManagement(documentId: string) {
+function useGroupManagement(documentId: string, onAccessChanged: () => void) {
   const [groups, setGroups] = useState<Group[]>([])
   const [groupName, setGroupName] = useState('')
   const [description, setDescription] = useState('')
@@ -69,6 +70,22 @@ function useGroupManagement(documentId: string) {
     }
   }
 
+  async function setGroupRole(groupId: string, role: Role | null) {
+    setError('')
+    setIsSaving(true)
+    try {
+      const updatedGroup = await accessService.setGroupRole(documentId, groupId, role)
+      setGroups((currentGroups) => currentGroups.map((group) => (
+        group.id === groupId ? updatedGroup : group
+      )))
+      onAccessChanged()
+    } catch (requestError: unknown) {
+      setError(requestError instanceof Error ? requestError.message : 'Unable to update the group role.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function deleteGroup(group: Group) {
     if (!window.confirm(`Delete "${group.name}" and remove its group memberships and access rules?`)) {
       return
@@ -79,6 +96,7 @@ function useGroupManagement(documentId: string) {
     try {
       await accessService.deleteGroup(documentId, group.id)
       setGroups((currentGroups) => currentGroups.filter((currentGroup) => currentGroup.id !== group.id))
+      onAccessChanged()
     } catch (requestError: unknown) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to delete group.')
     } finally {
@@ -110,6 +128,7 @@ function useGroupManagement(documentId: string) {
     isSaving,
     createGroup,
     renameGroup,
+    setGroupRole,
     deleteGroup,
     startRenaming,
     cancelRenaming,

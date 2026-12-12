@@ -9,13 +9,13 @@ function GroupListContent({
   state,
   canManage,
   documentUsers,
-  onDocumentUserUpdated,
+  onAccessChanged,
 }: {
   documentId: string
   state: GroupManagementState
   canManage: boolean
   documentUsers: DocumentAccessUser[]
-  onDocumentUserUpdated: (user: DocumentAccessUser) => void
+  onAccessChanged: () => void
 }) {
   if (state.isLoading) {
     return <GroupLoadingState />
@@ -29,7 +29,7 @@ function GroupListContent({
       documentId={documentId}
       documentUsers={documentUsers}
       groups={state.groups}
-      onDocumentUserUpdated={onDocumentUserUpdated}
+      onAccessChanged={onAccessChanged}
       state={state}
     />
   )

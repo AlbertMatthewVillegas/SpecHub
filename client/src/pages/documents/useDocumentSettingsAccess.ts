@@ -11,6 +11,7 @@ type DocumentSettingsAccess = {
 
 function useDocumentSettingsAccess(documentId: string, userId: string) {
   const [access, setAccess] = useState<DocumentSettingsAccess | null>(null)
+  const [reloadCount, setReloadCount] = useState(0)
 
   useEffect(() => {
     let isMounted = true
@@ -47,22 +48,15 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
     return () => {
       isMounted = false
     }
-  }, [documentId, userId])
+  }, [documentId, userId, reloadCount])
 
   const isCurrentAccess = access?.documentId === documentId && access.userId === userId
   const documentUsers = isCurrentAccess ? access.users : []
   const currentUserAccess = documentUsers.find((user) => user.userId === userId)
-  function updateDocumentUser(updatedUser: DocumentAccessUser) {
-    setAccess((current) => (
-      current?.documentId === documentId && current.userId === userId
-        ? {
-          ...current,
-          users: current.users.map((user) => (
-            user.userId === updatedUser.userId ? updatedUser : user
-          )),
-        }
-        : current
-    ))
+
+  /** Loads everyone's access again after a role, group or membership change. */
+  function reload() {
+    setReloadCount((count) => count + 1)
   }
 
   return {
@@ -70,7 +64,7 @@ function useDocumentSettingsAccess(documentId: string, userId: string) {
     documentUsers,
     error: isCurrentAccess ? access.error : '',
     isLoading: !isCurrentAccess,
-    updateDocumentUser,
+    reload,
   }
 }
 

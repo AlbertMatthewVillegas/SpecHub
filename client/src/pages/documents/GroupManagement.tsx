@@ -8,11 +8,11 @@ type GroupManagementProps = {
   documentId: string
   canManage: boolean
   documentUsers: DocumentAccessUser[]
-  onDocumentUserUpdated: (user: DocumentAccessUser) => void
+  onAccessChanged: () => void
 }
 
-function GroupManagement({ documentId, canManage, documentUsers, onDocumentUserUpdated }: GroupManagementProps) {
-  const state = useGroupManagement(documentId)
+function GroupManagement({ documentId, canManage, documentUsers, onAccessChanged }: GroupManagementProps) {
+  const state = useGroupManagement(documentId, onAccessChanged)
 
   return (
     <section aria-labelledby="group-management-heading" className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)] sm:p-8">
@@ -38,7 +38,7 @@ function GroupManagement({ documentId, canManage, documentUsers, onDocumentUserU
         canManage={canManage}
         documentId={documentId}
         documentUsers={documentUsers}
-        onDocumentUserUpdated={onDocumentUserUpdated}
+        onAccessChanged={onAccessChanged}
         state={state}
       />
     </section>

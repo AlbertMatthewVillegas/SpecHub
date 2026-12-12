@@ -2,13 +2,13 @@ import type { DocumentAccessUser, Group } from '../../../entities/access'
 import type { GroupManagementState } from '../useGroupManagement'
 import GroupListItem from './GroupListItem'
 
-function GroupList({ documentId, groups, state, canManage, documentUsers, onDocumentUserUpdated }: {
+function GroupList({ documentId, groups, state, canManage, documentUsers, onAccessChanged }: {
   documentId: string
   groups: Group[]
   state: GroupManagementState
   canManage: boolean
   documentUsers: DocumentAccessUser[]
-  onDocumentUserUpdated: (user: DocumentAccessUser) => void
+  onAccessChanged: () => void
 }) {
   return (
     <ul className="mt-6 divide-y divide-[#efedf0]">
@@ -19,7 +19,7 @@ function GroupList({ documentId, groups, state, canManage, documentUsers, onDocu
           documentUsers={documentUsers}
           group={group}
           key={group.id}
-          onDocumentUserUpdated={onDocumentUserUpdated}
+          onAccessChanged={onAccessChanged}
           state={state}
         />
       ))}

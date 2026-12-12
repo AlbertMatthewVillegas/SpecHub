@@ -60,7 +60,7 @@ function DocumentOptions() {
                     documentId={documentId}
                     documentUsers={access.documentUsers}
                     key={documentId}
-                    onDocumentUserUpdated={access.updateDocumentUser}
+                    onAccessChanged={access.reload}
                   />
                 </div>
               )}

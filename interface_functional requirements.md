@@ -53,7 +53,7 @@ This document maps the services in SpecHub to the functional requirements in the
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
 | Implemented | `createDocument(ownerId, request)` | FR-1.1 | Validates document metadata and transactionally creates the document, its default `main` branch, and initial empty commit. The authenticated API returns the created document. |
-| Implemented | `getDocuments(userId)` | FR-1.1 | Lists documents owned by the authenticated user and documents available through their group memberships, newest updated first. |
+| Implemented | `getDocuments(userId)` | FR-1.1, FR-8.3 | Lists the documents the authenticated user owns or has a role on, directly or through a group, newest updated first. |
 | Implemented | `getDocumentContent(actorId, documentId, branchId)` | FR-1.1 | Returns a branch's head version (default branch when none is given) with its blocks, and whether it is the approved version. Requires `VIEW`. |
 | Implemented | `updateDocumentBlocks(actorId, documentId, request)` | FR-1.1 | Saves the editor's blocks as a new commit through `VersionControlService.createCommit()`, so history is never edited and compliance checks run. Each block stores its text, depth and serialized editor node. Refuses with 409 when the branch has moved past `baseCommitId`. Clears the user's draft. Requires `EDIT` and `COMMIT`. |
 | Implemented | `renumberClauses(actorId, documentId, request)` | FR-1.1 | Renumbers typed clause numbers ("3.2 ...") on the branch head in sequence by depth and commits the result; no commit when already in sequence. The editor's **Renumber clauses** button applies the same rule in the editor. Clauses in numbered lists are numbered by the list. |
@@ -189,13 +189,12 @@ Groups chosen for a branch with `AccessService.setBranchApproverGroups()` (FR-8.
 | Implemented | `addGroupMemberByEmail()` | FR-8.2 | Administrator-only user search and add-to-group controls; members can view the member list. |
 | Implemented | `removeGroupMember()` | FR-8.2 | Administrator-only removal; document members can view group membership. |
 | Not implemented | `assertDocumentAccess()` | FR-8.3 | Empty placeholder. Access checks are done by `requireDocumentAccess()` below. |
-| Implemented | `requireDocumentAccess()`, `requireDocumentPermission()`, `requireComplianceManager()` | FR-8.3, FR-8.5 | Used by the document, version-control, change-request, and compliance services to reject users without a role on the document or without the required permission. |
-| Not implemented | `grantDocumentRole()` | FR-8.4 | Empty server and client placeholder. |
+| Implemented | `requireDocumentAccess()`, `requireDocumentPermission()`, `requireComplianceManager()` | FR-8.3, FR-8.5 | Used by the document, version-control, change-request, and compliance services to reject users without a role on the document or without the required permission. Being in a group of the document gives no access unless the user or the group has a role. |
+| Implemented | `setGroupRole(actorId, documentId, groupId, request)` | FR-8.4 | Administrators only (403 otherwise). `PUT /api/access/documents/{documentId}/groups/{groupId}/role` with `{role}` sets the role a group gives its members, replacing any previous one; null removes it. Groups are returned with their `role`. Client: **Group role** on a group in **Document settings**. Replaces the `grantDocumentRole()` and `revokeDocumentRole()` placeholders. |
 | Implemented | `setDocumentUserRole()` | FR-8.4 | Administrator-only direct role updates for document members; effective permissions are recalculated from the selected role. |
-| Not implemented | `revokeDocumentRole()` | FR-8.4 | Empty placeholder. |
 | Not implemented | `canPerformAction()` | FR-8.5 | Empty server and client placeholder. |
 | Implemented | `setBranchApproverGroups(actorId, request)` | FR-8.6 | Administrators only (403 otherwise). `PUT /api/access/branch-approver-groups` with `{branchId, approverGroupIds, mergerGroupIds}` on a protected branch (409 if it is not). An empty list allows any group; groups must belong to the document (400). Members still need a role with APPROVE or MERGE. Enforced when approving and merging (403); approvals on open requests from outside the chosen groups stop counting. If every chosen group is deleted, nobody may approve or merge until an administrator chooses again. Client: **Groups** on a branch in **Document settings > Merge gates**. |
-| Not implemented | `resolveCombinedPermissions()` | FR-8.7 | Empty server and client placeholder. |
+| Not implemented | `resolveCombinedPermissions()` | FR-8.7 | Empty placeholder. `getDocumentUsers()` combines the permissions of a user's direct role and group roles, and every permission check uses it. |
 | Not implemented | `auditAccessChange()` | FR-8.8 | Empty placeholder; audit behavior is not connected. |
 | Not implemented | `assertNotLastAdministrator()` | FR-8.9 | Empty placeholder. |
 | Not implemented | `requestDocumentAccess()` | FR-8.10 | Empty server and client placeholder. |
@@ -231,5 +230,5 @@ No audit hash chain or export behavior is currently implemented.
 | 5. Automated compliance testing | FR-5.1 to FR-5.7 | - | - |
 | 6. Merge gates and approvals | FR-6.1 to FR-6.6 | FR-6.7 (each service checks role permissions; the `authorizeAction()` and `requirePermission()` placeholders are not implemented) | - |
 | 7. Audit trail and reports | - | - | FR-7.1 to FR-7.7 |
-| 8. Group and access management | FR-8.1, FR-8.2, FR-8.6, FR-8.11 | FR-8.3, FR-8.4, FR-8.5 | FR-8.7 to FR-8.10 |
+| 8. Group and access management | FR-8.1 to FR-8.4, FR-8.6, FR-8.7, FR-8.11 | FR-8.5 | FR-8.8 to FR-8.10 |
 | Authentication and password reset | Login, registration, Google login, JWT, password reset, logout | - | - |

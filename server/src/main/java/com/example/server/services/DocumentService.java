@@ -42,7 +42,6 @@ import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
 import com.example.server.entities.DocumentBlock;
 import com.example.server.entities.DraftSnapshot;
-import com.example.server.entities.Group;
 import com.example.server.entities.ImportExportRecord;
 import com.example.server.entities.User;
 import com.example.server.repositories.BranchRepository;
@@ -53,7 +52,6 @@ import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.DocumentRoleAssignmentRepository;
 import com.example.server.repositories.DraftSnapshotRepository;
 import com.example.server.repositories.GroupMembershipRepository;
-import com.example.server.repositories.GroupRepository;
 import com.example.server.repositories.ImportExportRecordRepository;
 import com.example.server.repositories.UserRepository;
 import com.example.server.versioncontrol.dto.CommitResponse;
@@ -87,7 +85,6 @@ public class DocumentService {
 	private final DocumentRepository documents;
 	private final BranchRepository branches;
 	private final CommitRepository commits;
-	private final GroupRepository groups;
 	private final GroupMembershipRepository memberships;
 	private final DocumentRoleAssignmentRepository roleAssignments;
 	private final ComplianceService complianceService;
@@ -103,7 +100,6 @@ public class DocumentService {
 			DocumentRepository documents,
 			BranchRepository branches,
 			CommitRepository commits,
-			GroupRepository groups,
 			GroupMembershipRepository memberships,
 			DocumentRoleAssignmentRepository roleAssignments,
 			ComplianceService complianceService,
@@ -117,7 +113,6 @@ public class DocumentService {
 		this.documents = documents;
 		this.branches = branches;
 		this.commits = commits;
-		this.groups = groups;
 		this.memberships = memberships;
 		this.roleAssignments = roleAssignments;
 		this.complianceService = complianceService;
@@ -193,6 +188,7 @@ public class DocumentService {
 		return DocumentResponse.from(savedDocument);
 	}
 
+	/** FR-8.3 (Must): Lists the documents the user owns or has a role on, directly or through a group. */
 	@Transactional(readOnly = true)
 	public List<DocumentResponse> getDocuments(UUID userId) {
 		if (userId == null) {
@@ -203,10 +199,12 @@ public class DocumentService {
 				.map(membership -> membership.getGroupId())
 				.distinct()
 				.toList();
-		Set<UUID> memberDocumentIds = new LinkedHashSet<>(groups.findAllById(groupIds)
-				.stream()
-				.map(Group::getDocumentId)
-				.toList());
+		Set<UUID> memberDocumentIds = new LinkedHashSet<>();
+		if (!groupIds.isEmpty()) {
+			roleAssignments.findAllByGroupIdIn(groupIds).stream()
+					.map(assignment -> assignment.getDocumentId())
+					.forEach(memberDocumentIds::add);
+		}
 		roleAssignments.findAllByUserId(userId).stream()
 				.map(assignment -> assignment.getDocumentId())
 				.forEach(memberDocumentIds::add);

@@ -25,6 +25,7 @@ import com.example.server.access.dto.GroupUserResponse;
 import com.example.server.access.dto.RenameGroupRequest;
 import com.example.server.access.dto.SetBranchApproverGroupsRequest;
 import com.example.server.access.dto.SetDocumentUserRoleRequest;
+import com.example.server.access.dto.SetGroupRoleRequest;
 import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.Branch;
 import com.example.server.entities.BranchProtection;
@@ -117,16 +118,26 @@ public class AccessService {
 		group.setDescription(description);
 		group.setCreatedById(createdById);
 		group.setCreatedAt(Instant.now());
-		return GroupResponse.from(groups.save(group));
+		return GroupResponse.from(groups.save(group), null);
 	}
 
 	@Transactional(readOnly = true)
 	public List<GroupResponse> getGroups(UUID actorId, UUID documentId) {
 		requireDocumentAccess(actorId, documentId);
+		Map<UUID, Role> rolesByGroup = groupRoles(documentId);
 		return groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
 				.stream()
-				.map(GroupResponse::from)
+				.map(group -> GroupResponse.from(group, rolesByGroup.get(group.getId())))
 				.toList();
+	}
+
+	private Map<UUID, Role> groupRoles(UUID documentId) {
+		return roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId).stream()
+				.filter(assignment -> assignment.getGroupId() != null)
+				.collect(Collectors.toMap(
+						DocumentRoleAssignment::getGroupId,
+						DocumentRoleAssignment::getRole,
+						(earlier, later) -> later));
 	}
 
 	@Transactional(readOnly = true)
@@ -364,7 +375,32 @@ public class AccessService {
 		}
 		Group group = requireAdministratorGroup(createdById, documentId, groupId);
 		group.setName(validateGroupName(request.name()));
-		return GroupResponse.from(groups.save(group));
+		return GroupResponse.from(groups.save(group), groupRoles(documentId).get(groupId));
+	}
+
+	/**
+	 * FR-8.4 (Must): Sets the role a group gives its members on the document, replacing any previous one; a null
+	 * role removes it. Administrators only. Members keep roles they have directly or through other groups.
+	 */
+	@Transactional
+	public GroupResponse setGroupRole(UUID actorId, UUID documentId, UUID groupId, SetGroupRoleRequest request) {
+		Group group = requireAdministratorGroup(actorId, documentId, groupId);
+		if (request == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role selection is required");
+		}
+
+		roleAssignments.deleteAllByDocumentIdAndGroupId(documentId, groupId);
+		if (request.role() != null) {
+			DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+			assignment.setId(UUID.randomUUID());
+			assignment.setDocumentId(documentId);
+			assignment.setRole(request.role());
+			assignment.setGroupId(groupId);
+			assignment.setGrantedById(actorId);
+			assignment.setGrantedAt(Instant.now());
+			roleAssignments.save(assignment);
+		}
+		return GroupResponse.from(group, request.role());
 	}
 
 	/** FR-8.1 (Must): Delete a user group. */
@@ -411,6 +447,10 @@ public class AccessService {
 		return findDocumentGroup(documentId, groupId);
 	}
 
+	/**
+	 * FR-8.3 (Must): Requires the document's owner, or a role on the document directly or through a group.
+	 * Being in one of the document's groups is not enough if neither the user nor the group has a role.
+	 */
 	private void requireDocumentAccessInternal(UUID userId, UUID documentId) {
 		requireAuthenticated(userId);
 		if (documentId == null) {
@@ -421,13 +461,20 @@ public class AccessService {
 		}
 		documents.findById(documentId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
-		boolean hasDirectRole = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId)
+		List<DocumentRoleAssignment> assignments = roleAssignments.findAllByDocumentIdOrderByGrantedAtAsc(documentId);
+		if (assignments.stream().anyMatch(assignment -> userId.equals(assignment.getUserId()))) {
+			return;
+		}
+
+		Set<UUID> documentGroupIds = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
 				.stream()
-				.anyMatch(assignment -> userId.equals(assignment.getUserId()));
-		boolean isGroupMember = groups.findAllByDocumentIdOrderByCreatedAtDesc(documentId)
-				.stream()
-				.anyMatch(group -> memberships.existsByGroupIdAndUserId(group.getId(), userId));
-		if (!hasDirectRole && !isGroupMember) {
+				.map(Group::getId)
+				.collect(Collectors.toSet());
+		boolean hasGroupRole = assignments.stream()
+				.anyMatch(assignment -> assignment.getGroupId() != null
+						&& documentGroupIds.contains(assignment.getGroupId())
+						&& memberships.existsByGroupIdAndUserId(assignment.getGroupId(), userId));
+		if (!hasGroupRole) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document access required");
 		}
 	}
@@ -582,14 +629,6 @@ public class AccessService {
 
 	/** FR-8.3 (Must): Ensure the user has access to a document. */
 	public void assertDocumentAccess() {
-	}
-
-	/** FR-8.4 (Must): Grant a role on a document. */
-	public void grantDocumentRole() {
-	}
-
-	/** FR-8.4 (Must): Revoke a document role. */
-	public void revokeDocumentRole() {
 	}
 
 	/** FR-8.5 (Must): Check whether an action is permitted. */

@@ -24,6 +24,8 @@ function isGroup(value: unknown): value is Group {
     && typeof value.createdById === 'string'
     && 'createdAt' in value
     && typeof value.createdAt === 'string'
+    && 'role' in value
+    && (value.role === null || roles.includes(value.role as Role))
 }
 
 function isGroupUser(value: unknown): value is GroupUser {
@@ -222,6 +224,19 @@ const accessService = {
     )
     return parseGroupResponse(response)
   },
+  /** FR-8.4 (Must): Set the role a group gives its members, or null to remove it. Administrators only. */
+  async setGroupRole(documentId: string, groupId: string, role: Role | null): Promise<Group> {
+    const response = await requestAccess(
+      `/documents/${encodeURIComponent(documentId)}/groups/${encodeURIComponent(groupId)}/role`,
+      'update the group role',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role }),
+      },
+    )
+    return parseGroupResponse(response)
+  },
   /** FR-8.1 (Must): Delete a user group. */
   async deleteGroup(documentId: string, groupId: string): Promise<void> {
     await requestAccess(
@@ -280,10 +295,6 @@ const accessService = {
   },
   /** FR-8.3 (Must): Ensure the user has access to a document. */
   assertDocumentAccess: (): void => undefined,
-  /** FR-8.4 (Must): Grant a role on a document. */
-  grantDocumentRole: (): void => undefined,
-  /** FR-8.4 (Must): Revoke a document role. */
-  revokeDocumentRole: (): void => undefined,
   /** FR-8.5 (Must): Check whether an action is permitted. */
   canPerformAction: (): void => undefined,
   /** FR-8.6 (Must): Set branch approver and merger groups; an empty list allows any group. Administrators only. */

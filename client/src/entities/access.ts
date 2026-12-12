@@ -20,6 +20,7 @@ export interface Group {
   description?: string;
   createdById: UUID; // User
   createdAt: ISODateString;
+  role: Role | null; // the role its members get on the document (FR-8.4)
 }
 
 export interface GroupUser {

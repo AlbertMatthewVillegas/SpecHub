@@ -7,7 +7,7 @@ function useGroupMemberManagement(
   documentId: string,
   groupId: string,
   documentUsers: DocumentAccessUser[],
-  onDocumentUserUpdated: (user: DocumentAccessUser) => void,
+  onAccessChanged: () => void,
 ) {
   const [members, setMembers] = useState<GroupMember[]>([])
   const [searchResults, setSearchResults] = useState<GroupUser[]>([])
@@ -78,6 +78,7 @@ function useGroupMemberManagement(
       const member = await accessService.addGroupMemberByEmail(documentId, groupId, user.email)
       setMembers((currentMembers) => [...currentMembers, member])
       setSearchResults((currentResults) => currentResults.filter((result) => result.id !== user.id))
+      onAccessChanged()
     } catch (requestError: unknown) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to add group member.')
     } finally {
@@ -93,6 +94,7 @@ function useGroupMemberManagement(
       setMembers((currentMembers) => currentMembers.filter(
         (currentMember) => currentMember.userId !== member.userId,
       ))
+      onAccessChanged()
     } catch (requestError: unknown) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to remove group member.')
     } finally {
@@ -116,8 +118,8 @@ function useGroupMemberManagement(
     setRoleError('')
     setIsUpdatingRole(true)
     try {
-      const updatedUser = await accessService.setDocumentUserRole(documentId, userId, role)
-      onDocumentUserUpdated(updatedUser)
+      await accessService.setDocumentUserRole(documentId, userId, role)
+      onAccessChanged()
       setRoleChangeUserId(null)
     } catch (requestError: unknown) {
       setRoleError(requestError instanceof Error ? requestError.message : 'Unable to update the member role.')

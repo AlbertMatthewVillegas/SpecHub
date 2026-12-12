@@ -1,16 +1,7 @@
 import type { FormEvent } from 'react'
 import type { GroupMember } from '../../../entities/access'
 import type { Permission, Role } from '../../../entities/common'
-
-const roleChoices: Role[] = [
-  'AUTHOR',
-  'EDITOR',
-  'REVIEWER',
-  'COMPLIANCE_OFFICER',
-  'QUALITY_MANAGER',
-  'ADMINISTRATOR',
-  'AUDITOR',
-]
+import { roleChoices } from '../accessOptions'
 
 type GroupMemberDisplay = Pick<GroupMember, 'userId' | 'email' | 'displayName'> & {
   roles: Role[]
