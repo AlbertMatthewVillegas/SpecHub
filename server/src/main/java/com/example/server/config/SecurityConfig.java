@@ -34,6 +34,8 @@ public class SecurityConfig {
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 						.requestMatchers("/", "/error", "/api/auth/**").permitAll()
+						// Browsers cannot send the access token here; the handler checks a single-use ticket instead.
+						.requestMatchers(HttpMethod.GET, WebSocketConfig.COLLABORATION_SOCKET_PATH).permitAll()
 						.anyRequest().authenticated())
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

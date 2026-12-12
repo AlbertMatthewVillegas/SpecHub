@@ -210,6 +210,27 @@ export function blocksToEditorStateJson(
   }
 }
 
+/**
+ * Pairs the editor's blocks with saved blocks of the same type and text, in order, for content that did not come
+ * from loading those saved blocks. Blocks that differ are left out.
+ */
+export function matchSavedBlocks<Saved extends Pick<DocumentBlockInput, 'type' | 'text'>>(
+  extracted: ExtractedDocumentBlock[],
+  saved: Saved[],
+): [ExtractedDocumentBlock, Saved][] {
+  const pairs: [ExtractedDocumentBlock, Saved][] = []
+  let next = 0
+  for (const candidate of extracted) {
+    const index = saved.findIndex((block, position) => position >= next
+      && block.type === candidate.block.type && block.text === candidate.block.text)
+    if (index >= 0) {
+      pairs.push([candidate, saved[index]])
+      next = index + 1
+    }
+  }
+  return pairs
+}
+
 /** The editor's content as a string, for telling whether it differs from the saved version. */
 export function serializeEditorState(editorState: EditorState): string {
   return JSON.stringify(editorState.toJSON())

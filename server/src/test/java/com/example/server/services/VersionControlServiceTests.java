@@ -60,7 +60,7 @@ class VersionControlServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates, auditLog);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates, auditLog, event -> { });
 	}
 
 	@Test

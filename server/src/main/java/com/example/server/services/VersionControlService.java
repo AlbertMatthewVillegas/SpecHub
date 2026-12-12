@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 
 import com.example.server.audit.AuditEvent;
 import com.example.server.audit.AuditLog;
+import com.example.server.collaboration.BranchCommitted;
 import com.example.server.entities.Branch;
 import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
@@ -60,6 +61,7 @@ import com.example.server.versioncontrol.diff.VersionDiff;
 import com.example.server.documents.dto.DocumentBlockResponse;
 import com.example.server.versioncontrol.dto.RenameBranchRequest;
 import com.example.server.versioncontrol.dto.RestoreVersionRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,6 +94,7 @@ public class VersionControlService {
 	private final ComplianceService complianceService;
 	private final MergeGateEvaluator mergeGates;
 	private final AuditLog auditLog;
+	private final ApplicationEventPublisher events;
 
 	public VersionControlService(
 			BranchRepository branches,
@@ -105,7 +108,8 @@ public class VersionControlService {
 			AccessService accessService,
 			ComplianceService complianceService,
 			MergeGateEvaluator mergeGates,
-			AuditLog auditLog) {
+			AuditLog auditLog,
+			ApplicationEventPublisher events) {
 		this.branches = branches;
 		this.commits = commits;
 		this.blocks = blocks;
@@ -118,6 +122,7 @@ public class VersionControlService {
 		this.complianceService = complianceService;
 		this.mergeGates = mergeGates;
 		this.auditLog = auditLog;
+		this.events = events;
 	}
 
 	/** FR-2.1 (Must): Save document state as a commit. */
@@ -281,6 +286,7 @@ public class VersionControlService {
 					.target("BRANCH", branch.getId())
 					.detail("restoredFromCommitId", restoredFromCommitId));
 		}
+		events.publishEvent(new BranchCommitted(branch.getId(), commit.getId(), actorId, request.collaborationSessionId()));
 		return CommitResponse.from(commit);
 	}
 

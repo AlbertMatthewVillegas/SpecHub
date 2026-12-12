@@ -23,6 +23,7 @@ import ProposeChangesDialog from '../change-requests/ProposeChangesDialog'
 import RequestDocumentAccessForm from '../documents/components/RequestDocumentAccessForm'
 import CommentsPanel from './comments/CommentsPanel'
 import useDocumentComments, { toThreads } from './comments/useDocumentComments'
+import CollaboratorList from './collaboration/CollaboratorList'
 import CompliancePanel from './compliance/CompliancePanel'
 import useDraftComplianceCheck from './compliance/useDraftComplianceCheck'
 import useDocumentSession, {
@@ -57,6 +58,8 @@ type WordEditorWorkspaceProps = {
   /** A message carried over from the branch or version opened before this one. */
   notice: SessionMessage | null
   dismissNotice: () => void
+  /** Loads the same branch again, with a message to show there. */
+  reload: (notice: SessionMessage) => void
 }
 
 const MAX_RATIONALE_LENGTH = 500
@@ -218,9 +221,11 @@ function WordEditorWorkspace({
   openView,
   notice,
   dismissNotice,
+  reload,
 }: WordEditorWorkspaceProps) {
   const editorRef = useRef<LexicalEditor | null>(null)
-  const session = useDocumentSession(documentId, userId, editorRef, view)
+  const cursorsContainerRef = useRef<HTMLDivElement | null>(null)
+  const session = useDocumentSession(documentId, userId, editorRef, view, cursorsContainerRef, reload)
   const comments = useDocumentComments(documentId, editorRef, session)
   const compliance = useDraftComplianceCheck(documentId, editorRef)
   const [isSaveOpen, setIsSaveOpen] = useState(false)
@@ -384,6 +389,7 @@ function WordEditorWorkspace({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <CollaboratorList collaboration={session.state.collaboration} userId={userId} />
           <BranchMenu
             branchId={content?.branchId ?? null}
             branchName={content?.branchName ?? null}
@@ -516,6 +522,7 @@ function WordEditorWorkspace({
           <p>
             Unsaved changes from {new Date(recovery.savedAt).toLocaleString()} were found.
             {recovery.isStale && ' They were made on an older version: saving them will replace changes made since then.'}
+            {recovery.isShared && ' Others are editing this branch now: restoring replaces what is in the editor for everyone.'}
           </p>
           <div className="flex gap-2">
             <button
@@ -547,8 +554,10 @@ function WordEditorWorkspace({
       <div className="flex min-h-0 flex-1">
         <section className="relative min-w-0 flex-1" aria-label="Document editor">
           <DocxEditor
+            cursorsContainerRef={cursorsContainerRef}
             documentId={documentId}
             editorRef={editorRef}
+            isShared={session.state.collaboration.isShared}
             onChange={handleChange}
             toolbarActions={<DocumentFileActions session={session} />}
           />
@@ -653,7 +662,14 @@ function DocumentEditorPage({ documentId, userId, title }: DocumentEditorPagePro
   const history = useCommitHistory(documentId, view.branchId)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [notice, setNotice] = useState<SessionMessage | null>(null)
+  const [reloadCount, setReloadCount] = useState(0)
   const dismissNotice = useCallback(() => setNotice(null), [])
+  const { refresh: refreshHistory } = history
+  const reload = useCallback((nextNotice: SessionMessage) => {
+    setNotice(nextNotice)
+    setReloadCount((count) => count + 1)
+    void refreshHistory()
+  }, [refreshHistory])
 
   const openView = useCallback((next: DocumentView, nextNotice?: SessionMessage) => {
     setNotice(nextNotice ?? null)
@@ -674,8 +690,9 @@ function DocumentEditorPage({ documentId, userId, title }: DocumentEditorPagePro
       history={history}
       isHistoryOpen={isHistoryOpen}
       notice={notice}
-      key={`${view.branchId ?? 'default'}:${view.commitId ?? 'latest'}`}
+      key={`${view.branchId ?? 'default'}:${view.commitId ?? 'latest'}:${reloadCount}`}
       openView={openView}
+      reload={reload}
       setHistoryOpen={setIsHistoryOpen}
       title={title}
       userId={userId}

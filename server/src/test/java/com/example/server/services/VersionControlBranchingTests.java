@@ -92,7 +92,7 @@ class VersionControlBranchingTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates, auditLog);
+		service = new VersionControlService(branches, commits, blocks, documents, users, changeRequests, branchProtections, tags, accessService, complianceService, mergeGates, auditLog, event -> { });
 		document.setId(UUID.randomUUID());
 		initial = commit(null, Instant.parse("2026-01-01T00:00:00Z"), "Initial document creation");
 		main = branch("main", initial, Instant.parse("2026-01-01T00:00:00Z"));

@@ -53,9 +53,20 @@ type DocxEditorProps = {
   toolbarActions?: ReactNode
   /** Receives the Lexical editor so parts of the page outside the editor can read or select content. */
   editorRef?: RefObject<LexicalEditor | null>
+  /** Where other editors' cursors are drawn, over the page (FR-1.2). */
+  cursorsContainerRef?: RefObject<HTMLDivElement | null>
+  /** The content is co-edited, which brings its own undo history covering only this user's edits. */
+  isShared?: boolean
 }
 
-function DocxEditor({ documentId, onChange, toolbarActions, editorRef }: DocxEditorProps) {
+function DocxEditor({
+  documentId,
+  onChange,
+  toolbarActions,
+  editorRef,
+  cursorsContainerRef,
+  isShared = false,
+}: DocxEditorProps) {
   const [wordCount, setWordCount] = useState(0)
 
   const initialConfig: InitialConfigType = {
@@ -109,6 +120,7 @@ function DocxEditor({ documentId, onChange, toolbarActions, editorRef }: DocxEdi
               )}
               ErrorBoundary={LexicalErrorBoundary}
             />
+            <div aria-hidden="true" ref={cursorsContainerRef} />
           </div>
         </div>
         <footer className="flex h-8 shrink-0 items-center justify-end border-t border-black/10 bg-white px-4 text-xs text-[#77747b]">
@@ -116,7 +128,7 @@ function DocxEditor({ documentId, onChange, toolbarActions, editorRef }: DocxEdi
         </footer>
       </div>
       <AutoFocusPlugin />
-      <HistoryPlugin />
+      {!isShared && <HistoryPlugin />}
       <ListPlugin />
       <CheckListPlugin />
       <LinkPlugin validateUrl={validateUrl} />

@@ -344,6 +344,8 @@ const documentService = {
     baseCommitId: UUID | null
     rationale: string
     blocks: DocumentBlockInput[]
+    /** The co-editing session the blocks come from (FR-1.2); null when edited alone. */
+    collaborationSessionId: UUID | null
   }): Promise<DocumentContent> {
     const response = await requestDocuments(
       documentPath(documentId, '/blocks'), 'save document', jsonRequest('PUT', input))
@@ -409,6 +411,8 @@ const documentService = {
     format: DocumentImportFormat
     fileName: string
     blocks: DocumentBlockInput[]
+    /** The co-editing session the blocks come from (FR-1.2); null when edited alone. */
+    collaborationSessionId: UUID | null
   }): Promise<{ content: DocumentContent, record: ImportExportRecordItem }> {
     const response = await requestDocuments(
       documentPath(documentId, '/import'), 'import document', jsonRequest('POST', input))

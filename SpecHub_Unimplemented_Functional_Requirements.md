@@ -1,14 +1,14 @@
 # SpecHub: Unimplemented Functional Requirements
 
-Based on a code review of the `merge-gate` branch at commit `9919fb3` (12 December 2026), plus the access changes (FR-8.3, FR-8.4, FR-8.8, FR-8.10) and the audit trail and reports (FR-7.1 to FR-7.7) added afterwards, checked against `SpecHub_Functional_Requirements.md`. Only the parts added afterwards were tested in the running application.
+Based on a code review of the `merge-gate` branch at commit `9919fb3` (12 December 2026), plus the access changes (FR-8.3, FR-8.4, FR-8.8, FR-8.10), the audit trail and reports (FR-7.1 to FR-7.7), and real-time co-editing (FR-1.2) added afterwards, checked against `SpecHub_Functional_Requirements.md`. Only the parts added afterwards were tested in the running application.
 
-Of 57 functional requirements, 1 is not implemented.
+All 57 functional requirements are implemented.
 
 Format: ID - Functional Requirement - Reason
 
 ## Not implemented
 
-- **FR-1.2** - The system shall support real-time co-editing by multiple users and show each user’s cursor and presence. - Every `CollaborationService` method is empty, and there is no WebSocket or other live connection between editors. Users only see each other's work once it is saved as a version.
+None.
 
 ## Not listed despite empty placeholder methods
 

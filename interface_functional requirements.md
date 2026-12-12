@@ -76,6 +76,7 @@ This document maps the services in SpecHub to the functional requirements in the
 | Implemented | Tags and approved version | FR-2.3, FR-2.6, FR-2.7 | In **History**, versions can be tagged (**Tag**, × to remove) and approved (**Approve**, for users with SET_APPROVED_VERSION, on default-branch versions). The approved version carries an **Approved version** badge everywhere it appears. The header shows **Approved version**, **Not the approved version** or **No approved version yet** with the FR-2.7 warning, and **View approved** opens the approved version. Actions the user's permissions do not allow (tag, approve, restore, branch changes) are hidden. |
 | Implemented | Compare versions | FR-3.3, FR-3.4, FR-3.5 | **Changes** on a version in **History** compares it with the version before it; **Compare with latest** on an earlier version compares it with the branch's latest. A full-screen view shows the two versions side by side with pickers for any two versions of the branch's history, swap, **Changes only**, and previous and next change. Added content is green, deleted red, modified amber with the changed words marked, and moved violet at both places; formatting-only and renumbering changes are labelled. Each change shows who made it, when, and the rationale. Long unchanged stretches are folded. |
 | Implemented | Version history | FR-2.4, FR-3.5, FR-3.6 | **History** lists the branch's versions newest first with description, author, time, tags, and Latest, Approved and source-branch badges. A search box filters by description text, and **Filters** by author, the branch versions were made on, tag or any tagged version, and a date range (calendar days in the user's time zone), showing "N of M versions" and **Clear filters**. Choosing a version opens it read-only with a banner and **Back to latest version**; it can be exported, commented on, branched from, and restored as the latest version with a change description (**Restore this version**). |
+| Implemented | Co-editing | FR-1.2 | Everyone with `EDIT` who has a branch's latest version open edits it together, including changes not yet saved as a version. The header shows who else is editing, and each person's named, coloured cursor and selection are shown in the document. Undo covers only the user's own edits. While disconnected the header shows **Reconnecting...**; editing continues and is merged on return. Users without `EDIT` see the saved version. Each user's draft is autosaved only once they have made a change themselves. |
 | Implemented | Comments | FR-1.3 | **Comment** on selected text, a comments panel with open and resolved threads, replies, resolve and reopen, and **Show in document**. |
 | Implemented | Import and export | FR-1.5, FR-1.6, FR-2.7 | Import DOCX or Markdown as a new version; export the saved version as Word, PDF or Markdown. See `importDocument()` and `exportDocument()` above. |
 | Implemented | Check compliance | FR-5.5, FR-5.7 | Sends the current draft to `ComplianceService.checkDraft()` and shows the results in a side panel: gating pass/fail summary, failures first, flagged text with context, and **Show in document**, which selects and highlights the failing text. The panel warns when the document has changed since the check. |
@@ -86,11 +87,12 @@ This document maps the services in SpecHub to the functional requirements in the
 
 | Status | Function | SRS alignment | Evidence |
 |---|---|---|---|
-| Not implemented | `joinCoEditingSession()` | FR-1.2 | Empty server placeholder; no real-time session implementation. |
-| Not implemented | `leaveCoEditingSession()` | FR-1.2 | Empty server placeholder. |
-| Not implemented | `broadcastEdit()` | FR-1.2, NFR-PERF.1 | Empty server placeholder; no WebSocket or CRDT/OT synchronization is present. |
-| Not implemented | `updatePresence()` | FR-1.2 | Empty server placeholder. |
-| Not implemented | `getPresence()` | FR-1.2 | Empty server placeholder. |
+| Implemented | `joinCoEditingSession(actorId, accessToken, request)` | FR-1.2 | `POST /sessions/join` checks `EDIT` and returns a single-use ticket, valid for 30 seconds, that opens the WebSocket at `/api/collaboration/socket` (browsers cannot send an access token there). There is one session per branch. |
+| Implemented | `getPresence(actorId, documentId, branchId)` | FR-1.2 | `GET /presence` lists the editors open on a branch. Needs `VIEW`. Editors are also sent this list over the WebSocket whenever it changes. |
+| Implemented | `checkConnections()` | FR-1.2, NFR-SEC.2 | Every 15 seconds, disconnects editors who have signed out, whose access token has expired, who have lost `EDIT`, whose branch was deleted, or who have stopped answering. |
+| Implemented | `CollaborationHub` | FR-1.2, NFR-PERF.1 | Runs the sessions: relays edits (Yjs updates, which merge to the same content in any order) and cursors, and gives the shared content to editors who join. The first editor to join provides the saved version's content. Leaving is closing the WebSocket. A version saved or imported from a session becomes what its editors continue from; any other new version (a merge, a restored version) ends the session, and its editors reload with their unsaved work offered as a draft. |
+
+Sessions are kept in the server's memory. After a restart, connected editors reconnect and carry on from their own copies. Running more than one server instance would need all editors of a branch to reach the same instance.
 
 ## VersionControlService
 
@@ -226,7 +228,7 @@ Every method here needs the `EXPORT_REPORTS` permission on the document (403 oth
 
 | Feature | Implemented | Partial | Not implemented |
 |---|---|---|---|
-| 1. Structured rich-text collaborative editor | FR-1.1, FR-1.3 to FR-1.6 | - | FR-1.2 |
+| 1. Structured rich-text collaborative editor | FR-1.1 to FR-1.6 | - | - |
 | 2. Git-style version control | FR-2.1 to FR-2.7 | - | - |
 | 3. Attribution and visual diff | FR-3.3 to FR-3.6 | FR-3.1, FR-3.2 (enforced in `createCommit`; the placeholder checks are not implemented) | - |
 | 4. Change requests and merging | FR-4.1 to FR-4.6 | - | - |

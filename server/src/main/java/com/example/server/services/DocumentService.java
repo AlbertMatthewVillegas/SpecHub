@@ -276,7 +276,7 @@ public class DocumentService {
 		List<DocumentBlock> newBlocks = toBlocks(request.blocks());
 
 		CommitResponse commit = versionControl.createCommit(
-				actorId, new CreateCommitRequest(branch.getId(), request.rationale()), newBlocks);
+				actorId, new CreateCommitRequest(branch.getId(), request.rationale(), request.collaborationSessionId()), newBlocks);
 		deleteDrafts(documentId, branch.getId(), actorId);
 		touch(document);
 		branch.setHeadCommitId(commit.id());
@@ -521,7 +521,7 @@ public class DocumentService {
 			rationale = rationale.substring(0, MAX_RATIONALE_LENGTH);
 		}
 		CommitResponse commit = versionControl.createCommit(
-				actorId, new CreateCommitRequest(branch.getId(), rationale), newBlocks);
+				actorId, new CreateCommitRequest(branch.getId(), rationale, request.collaborationSessionId()), newBlocks);
 		deleteDrafts(documentId, branch.getId(), actorId);
 		touch(document);
 		ImportExportRecord record = saveRecord(
