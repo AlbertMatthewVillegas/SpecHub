@@ -3,7 +3,7 @@ import accessService from '../../services/accessService'
 import changeRequestService, { type ChangeRequestSummary } from '../../services/changeRequestService'
 import mergeGateService, { type BranchProtectionRules, type BranchProtectionSettings } from '../../services/mergeGateService'
 
-type Loaded = { settings: BranchProtectionSettings, requests: ChangeRequestSummary[] }
+type Loaded = { settings: BranchProtectionSettings, open: ChangeRequestSummary[], merged: ChangeRequestSummary[] }
 
 function messageOf(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
@@ -22,9 +22,10 @@ function useMergeGateSettings(documentId: string) {
     let cancelled = false
     Promise.all([
       mergeGateService.getBranchProtections(documentId),
-      changeRequestService.listChangeRequests(documentId),
+      changeRequestService.listAllChangeRequests(documentId, 'OPEN'),
+      changeRequestService.listAllChangeRequests(documentId, 'MERGED'),
     ])
-      .then(([settings, requests]) => !cancelled && setLoaded({ settings, requests }))
+      .then(([settings, open, merged]) => !cancelled && setLoaded({ settings, open, merged }))
       .catch((error: unknown) => !cancelled && setLoadError(messageOf(error, 'Unable to load the merge gates.')))
     return () => {
       cancelled = true
@@ -50,10 +51,10 @@ function useMergeGateSettings(documentId: string) {
   const defaultBranchId = loaded?.settings.branches.find((branch) => branch.isDefault)?.branchId
   return {
     settings: loaded?.settings ?? null,
-    openRequests: loaded?.requests.filter((request) => request.status === 'OPEN') ?? [],
+    openRequests: loaded?.open ?? [],
     /** The newest merge into the default branch: the candidate for the approved version (FR-6.6). */
-    latestMerged: loaded?.requests
-      .filter((request) => request.status === 'MERGED' && request.targetBranchId === defaultBranchId)
+    latestMerged: loaded?.merged
+      .filter((request) => request.targetBranchId === defaultBranchId)
       .sort((left, right) => (right.closedAt ?? '').localeCompare(left.closedAt ?? ''))[0] ?? null,
     loadError,
     busyBranchId,

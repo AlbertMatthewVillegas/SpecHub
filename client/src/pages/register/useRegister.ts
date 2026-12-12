@@ -35,9 +35,7 @@ function useRegister() {
       }
       navigate('/home')
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to create your account. Please try again.')
     } finally {

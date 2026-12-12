@@ -4,27 +4,29 @@ import DocumentList from './DocumentList'
 
 type HomeDocumentsSectionProps = {
   documents: DocumentSummary[]
+  /** On all pages. */
+  totalDocuments: number
   userId: string
   loadError: string
   isLoading: boolean
 }
 
 type DocumentCountProps = {
-  documents: DocumentSummary[]
+  count: number
   isLoading: boolean
 }
 
-function DocumentCount({ documents, isLoading }: DocumentCountProps) {
+function DocumentCount({ count, isLoading }: DocumentCountProps) {
   if (isLoading) {
     return null
   }
 
   let label = 'documents'
-  if (documents.length === 1) {
+  if (count === 1) {
     label = 'document'
   }
 
-  return <span className="text-xs text-[#8d8990]">{documents.length} {label}</span>
+  return <span className="text-xs text-[#8d8990]">{count} {label}</span>
 }
 
 function DocumentContent({ documents, userId, loadError, isLoading }: HomeDocumentsSectionProps) {
@@ -57,7 +59,7 @@ function HomeDocumentsSection(props: HomeDocumentsSectionProps) {
     <section aria-labelledby="documents-heading" className="mt-12">
       <div className="mb-5 flex items-center justify-between gap-4">
         <h2 className="font-display text-xl font-semibold" id="documents-heading">Your documents</h2>
-        <DocumentCount documents={props.documents} isLoading={props.isLoading} />
+        <DocumentCount count={props.totalDocuments} isLoading={props.isLoading} />
       </div>
       <DocumentContent {...props} />
     </section>

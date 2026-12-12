@@ -1,5 +1,6 @@
 import type { AccessRequest, DocumentAccessUser, Group, GroupMember, GroupUser, OwnAccess } from '../entities/access'
 import type { Permission, Role } from '../entities/common'
+import { apiFetch, describeError } from './apiClient'
 import authService from './authservice'
 
 export type CreateGroupInput = {
@@ -168,12 +169,12 @@ async function requestAccess(path: string, action: string, init?: RequestInit): 
 
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/access${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/access${path}`, { ...init, headers })
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new Error(getRequestError(response.status, action))
+    throw new Error(await describeError(response, getRequestError(response.status, action)))
   }
   return response
 }

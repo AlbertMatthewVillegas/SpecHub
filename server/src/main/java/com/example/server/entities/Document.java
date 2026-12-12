@@ -19,15 +19,20 @@ import lombok.Setter;
 public class Document {
 	@Id
 	private UUID id;
+	@Column(nullable = false, length = 120)
 	private String title;
 	@Column(length = 1000)
 	private String description;
+	@Column(nullable = false)
 	private UUID ownerId;
+	@Column(nullable = false)
 	private UUID defaultBranchId;
 	/** The document's single approved, official version (FR-2.6); null until one is set. */
 	private UUID approvedCommitId;
 	private UUID approvedById;
 	private Instant approvedAt;
+	@Column(nullable = false)
 	private Instant createdAt;
+	@Column(nullable = false)
 	private Instant updatedAt;
 }

@@ -1,3 +1,5 @@
+import { apiFetch, describeError } from './apiClient'
+
 export type AuthUser = {
   id: string
   email: string
@@ -24,6 +26,7 @@ type AuthEndpoint = 'login' | 'register' | 'google'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
 const accessTokenKey = 'spechub_access_token'
 const userKey = 'spechub_user'
+const sessionExpiredKey = 'spechub_session_expired'
 const sessionExpiredEvent = 'spechub:session-expired'
 
 function isAuthUser(value: unknown): value is AuthUser {
@@ -55,6 +58,7 @@ function clearStoredAuth() {
 
 function notifySessionExpired() {
   clearStoredAuth()
+  sessionStorage.setItem(sessionExpiredKey, 'true')
   window.dispatchEvent(new Event(sessionExpiredEvent))
 }
 
@@ -76,7 +80,7 @@ function getAuthError(endpoint: AuthEndpoint, status: number) {
 }
 
 function postAuth(endpoint: AuthEndpoint, body: object): Promise<Response> {
-  return fetch(`${apiBaseUrl}/api/auth/${endpoint}`, {
+  return apiFetch(`${apiBaseUrl}/api/auth/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -85,7 +89,7 @@ function postAuth(endpoint: AuthEndpoint, body: object): Promise<Response> {
 
 async function storeAuthResponse(endpoint: AuthEndpoint, response: Response): Promise<AuthResponse> {
   if (!response.ok) {
-    throw new Error(getAuthError(endpoint, response.status))
+    throw new Error(await describeError(response, getAuthError(endpoint, response.status)))
   }
 
   const result: unknown = await response.json()
@@ -93,6 +97,7 @@ async function storeAuthResponse(endpoint: AuthEndpoint, response: Response): Pr
     throw new Error('The server returned an invalid sign-in response.')
   }
 
+  sessionStorage.removeItem(sessionExpiredKey)
   sessionStorage.setItem(accessTokenKey, result.accessToken)
   sessionStorage.setItem(userKey, JSON.stringify(result.user))
   return result
@@ -118,22 +123,26 @@ const authService = {
     return sessionStorage.getItem(accessTokenKey)
   },
   notifySessionExpired,
+  /** Whether the last session ended by expiring, and nobody has logged in since. */
+  hasSessionExpired(): boolean {
+    return sessionStorage.getItem(sessionExpiredKey) !== null
+  },
   onSessionExpired(handler: () => void): () => void {
     window.addEventListener(sessionExpiredEvent, handler)
     return () => window.removeEventListener(sessionExpiredEvent, handler)
   },
   async requestPasswordReset(email: string): Promise<void> {
-    const response = await fetch(`${apiBaseUrl}/api/auth/password-reset/request`, {
+    const response = await apiFetch(`${apiBaseUrl}/api/auth/password-reset/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     })
     if (!response.ok) {
-      throw new Error('Unable to request a password reset. Please try again.')
+      throw new Error(await describeError(response, 'Unable to request a password reset. Please try again.'))
     }
   },
   async resetPassword(token: string, newPassword: string): Promise<void> {
-    const response = await fetch(`${apiBaseUrl}/api/auth/password-reset/confirm`, {
+    const response = await apiFetch(`${apiBaseUrl}/api/auth/password-reset/confirm`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, newPassword }),
@@ -151,7 +160,7 @@ const authService = {
       throw new Error('Your session has expired. Please log in again.')
     }
 
-    const response = await fetch(`${apiBaseUrl}/api/account/password`, {
+    const response = await apiFetch(`${apiBaseUrl}/api/account/password`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -165,15 +174,8 @@ const authService = {
         throw new Error('Your session has expired. Please log in again.')
       }
       if (response.status === 400) {
-        const body: unknown = await response.json().catch(() => null)
-        const message = typeof body === 'object' && body !== null
-          && 'detail' in body && typeof body.detail === 'string'
-          ? body.detail
-          : typeof body === 'object' && body !== null
-            && 'message' in body && typeof body.message === 'string'
-            ? body.message
-            : 'Unable to change your password. Check the information and try again.'
-        throw new Error(message)
+        throw new Error(await describeError(
+          response, 'Unable to change your password. Check the information and try again.'))
       }
       throw new Error('Unable to change your password. Please try again.')
     }
@@ -210,7 +212,7 @@ const authService = {
   async logout(): Promise<void> {
     const token = sessionStorage.getItem(accessTokenKey)
     try {
-      const response = await fetch(`${apiBaseUrl}/api/auth/logout`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/auth/logout`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       })

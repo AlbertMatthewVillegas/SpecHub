@@ -2,6 +2,7 @@ package com.example.server.config;
 
 import java.util.List;
 
+import com.example.server.errors.ApiErrorWriter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,7 +16,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -38,7 +38,10 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, WebSocketConfig.COLLABORATION_SOCKET_PATH).permitAll()
 						.anyRequest().authenticated())
 				.exceptionHandling(exceptions -> exceptions
-						.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+						.authenticationEntryPoint((request, response, exception) -> ApiErrorWriter.write(
+								request, response, HttpStatus.UNAUTHORIZED, "Authentication required"))
+						.accessDeniedHandler((request, response, exception) -> ApiErrorWriter.write(
+								request, response, HttpStatus.FORBIDDEN, "You do not have permission to do this")))
 				.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 		return http.build();
 	}
@@ -46,6 +49,9 @@ public class SecurityConfig {
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(
 			@Value("${CLIENT_ORIGIN:http://localhost:5173}") String clientOrigin) {
+		if (clientOrigin.contains("*")) {
+			throw new IllegalArgumentException("CLIENT_ORIGIN must be the client's exact origin, not a wildcard");
+		}
 		CorsConfiguration configuration = new CorsConfiguration();
 		configuration.setAllowedOrigins(List.of(clientOrigin));
 		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

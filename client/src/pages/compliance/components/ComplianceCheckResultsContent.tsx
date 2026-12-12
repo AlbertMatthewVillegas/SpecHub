@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
 import type { ComplianceCheckRunItem, ComplianceRuleItem, ComplianceRuleVersionItem } from '../../../services/complianceService'
+import Pagination from '../../components/Pagination'
 import ComplianceCheckRunList from './ComplianceCheckRunList'
 import ComplianceInForceList from './ComplianceInForceList'
 import ComplianceResultsTabButton from './ComplianceResultsTabButton'
@@ -19,6 +20,10 @@ type ComplianceCheckResultsContentProps = {
   pendingRunId: string | null
   rules: ComplianceRuleItem[]
   runs: ComplianceCheckRunItem[]
+  runPage: number
+  totalRunPages: number
+  isLoadingRuns: boolean
+  onRunPageChange: (page: number) => void
   onTabChange: (tab: ResultsTab) => void
   onAtChange: (at: string) => void
   onLoadRulesInForce: () => void
@@ -38,6 +43,10 @@ function ComplianceCheckResultsContent({
   pendingRunId,
   rules,
   runs,
+  runPage,
+  totalRunPages,
+  isLoadingRuns,
+  onRunPageChange,
   onTabChange,
   onAtChange,
   onLoadRulesInForce,
@@ -77,7 +86,18 @@ function ComplianceCheckResultsContent({
       {activeTab === 'checks' && (
         runs.length === 0
           ? <p className="mt-5 rounded-xl border border-black/10 bg-white p-6 text-sm text-[#77747b]">No compliance checks have been run for this document.</p>
-          : <ComplianceCheckRunList canRerun={canRerun} onRerun={onRerun} pendingRunId={pendingRunId} runs={runs} />
+          : (
+            <>
+              <ComplianceCheckRunList canRerun={canRerun} onRerun={onRerun} pendingRunId={pendingRunId} runs={runs} />
+              <Pagination
+                isLoading={isLoadingRuns}
+                label="Check run pages"
+                onChange={onRunPageChange}
+                page={runPage}
+                totalPages={totalRunPages}
+              />
+            </>
+          )
       )}
       {activeTab === 'versions' && (
         isLoadingHistory

@@ -29,6 +29,8 @@ import com.example.server.entities.ComplianceCheckRun;
 import com.example.server.entities.ComplianceRule;
 import com.example.server.entities.ComplianceRuleVersion;
 import com.example.server.entities.DocumentBlock;
+import com.example.server.paging.PageRequests;
+import com.example.server.paging.PageResponse;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.ChangeRequestRepository;
 import com.example.server.repositories.CommitRepository;
@@ -37,6 +39,7 @@ import com.example.server.repositories.ComplianceCheckRunRepository;
 import com.example.server.repositories.ComplianceRuleRepository;
 import com.example.server.repositories.ComplianceRuleVersionRepository;
 import com.example.server.repositories.DocumentBlockRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -247,12 +250,10 @@ public class ComplianceService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<ComplianceCheckRunResponse> getCheckResults(UUID actorId, UUID documentId) {
+	public PageResponse<ComplianceCheckRunResponse> getCheckResults(UUID actorId, UUID documentId, int page, int size) {
 		accessService.requireDocumentAccess(actorId, documentId);
-		List<ComplianceCheckRun> documentRuns = runs.findAllByDocumentIdOrderByStartedAtDesc(documentId);
-		if (documentRuns.isEmpty()) {
-			return List.of();
-		}
+		Page<ComplianceCheckRun> documentRuns = runs.findAllByDocumentId(
+				documentId, PageRequests.newestFirst(page, size, "startedAt"));
 		List<UUID> runIds = documentRuns.stream().map(ComplianceCheckRun::getId).toList();
 		Map<UUID, List<ComplianceCheckResult>> resultsByRun = results.findAllByRunIdInOrderByIdAsc(runIds)
 				.stream()
@@ -263,15 +264,13 @@ public class ComplianceService {
 				.stream()
 				.collect(Collectors.toMap(ComplianceRuleVersion::getId, version -> version));
 
-		return documentRuns.stream()
-				.map(run -> ComplianceCheckRunResponse.from(
-						run,
-						resultsByRun.getOrDefault(run.getId(), List.of()).stream()
-								.map(result -> toResultResponse(
-										result,
-										versionsById.get(result.getRuleVersionId())))
-								.toList()))
-				.toList();
+		return PageResponse.from(documentRuns, run -> ComplianceCheckRunResponse.from(
+				run,
+				resultsByRun.getOrDefault(run.getId(), List.of()).stream()
+						.map(result -> toResultResponse(
+								result,
+								versionsById.get(result.getRuleVersionId())))
+						.toList()));
 	}
 
 	@Transactional

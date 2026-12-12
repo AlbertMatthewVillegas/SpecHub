@@ -21,7 +21,7 @@ function ForgotPasswordContent({
   if (isSubmitted) {
     return (
       <p className="rounded-md bg-[#f3f7ef] p-4 text-sm leading-6 text-[#34594c]" role="status">
-        If an active account uses that email and email delivery is configured, a password reset link will arrive shortly. The link expires in 30 minutes.
+        If an active account uses that email, a password reset link will arrive shortly. The link expires in 30 minutes. If nothing arrives, check your spam folder or try again in a few minutes.
       </p>
     )
   }

@@ -8,6 +8,7 @@ import ForgotPassword from './pages/login/ForgotPassword'
 import Hero from './pages/hero/Hero'
 import Home from './pages/home/Home'
 import Login from './pages/login/Login'
+import NotFound from './pages/not-found/NotFound'
 import Register from './pages/register/Register'
 import ResetPassword from './pages/login/ResetPassword'
 import ComplianceRules from './pages/compliance/ComplianceRules'
@@ -21,7 +22,7 @@ function SessionExpiryRedirect() {
   const navigate = useNavigate()
 
   useEffect(
-    () => authService.onSessionExpired(() => navigate('/', { replace: true })),
+    () => authService.onSessionExpired(() => navigate('/login', { replace: true })),
     [navigate],
   )
 
@@ -50,7 +51,7 @@ function App() {
         <Route path="/compliance/:documentId/rules/:ruleId/edit" element={<ComplianceRuleEditor />} />
         <Route path="/compliance/:documentId/checks" element={<ComplianceCheckResults />} />
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   )

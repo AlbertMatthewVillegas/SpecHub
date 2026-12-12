@@ -527,7 +527,11 @@ function WordEditorWorkspace({
           <div className="flex gap-2">
             <button
               className="rounded-md px-3 py-1.5 text-xs font-semibold hover:bg-amber-100"
-              onClick={() => void session.discardDraft()}
+              onClick={() => {
+                if (window.confirm('Discard these unsaved changes? They cannot be recovered afterwards.')) {
+                  void session.discardDraft()
+                }
+              }}
               type="button"
             >
               Discard

@@ -21,7 +21,9 @@ import com.example.server.documents.dto.ReplyToCommentRequest;
 import com.example.server.documents.dto.ResolveCommentRequest;
 import com.example.server.documents.dto.UpdateDocumentBlocksRequest;
 import com.example.server.entities.EntityEnums.AuditAction;
+import com.example.server.paging.PageResponse;
 import com.example.server.services.DocumentService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,15 +48,18 @@ public class DocumentController {
 	}
 
 	@GetMapping
-	public List<DocumentResponse> getDocuments(@AuthenticationPrincipal UUID userId) {
-		return documentService.getDocuments(userId);
+	public PageResponse<DocumentResponse> getDocuments(
+			@AuthenticationPrincipal UUID userId,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "12") int size) {
+		return documentService.getDocuments(userId, page, size);
 	}
 
 	@PostMapping("/create")
 	@ResponseStatus(HttpStatus.CREATED)
 	public DocumentResponse createDocument(
 			@AuthenticationPrincipal UUID ownerId,
-			@RequestBody CreateDocumentRequest request) {
+			@Valid @RequestBody CreateDocumentRequest request) {
 		return documentService.createDocument(ownerId, request);
 	}
 
@@ -72,7 +77,7 @@ public class DocumentController {
 	public DocumentContentResponse updateDocumentBlocks(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody UpdateDocumentBlocksRequest request) {
+			@Valid @RequestBody UpdateDocumentBlocksRequest request) {
 		return documentService.updateDocumentBlocks(actorId, documentId, request);
 	}
 
@@ -81,7 +86,7 @@ public class DocumentController {
 	public RenumberClausesResponse renumberClauses(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody(required = false) RenumberClausesRequest request) {
+			@Valid @RequestBody(required = false) RenumberClausesRequest request) {
 		return documentService.renumberClauses(actorId, documentId, request);
 	}
 
@@ -97,7 +102,7 @@ public class DocumentController {
 	public CommentResponse addComment(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody CreateCommentRequest request) {
+			@Valid @RequestBody CreateCommentRequest request) {
 		return documentService.addComment(actorId, documentId, request);
 	}
 
@@ -107,7 +112,7 @@ public class DocumentController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID commentId,
-			@RequestBody ReplyToCommentRequest request) {
+			@Valid @RequestBody ReplyToCommentRequest request) {
 		return documentService.replyToComment(actorId, documentId, commentId, request);
 	}
 
@@ -116,7 +121,7 @@ public class DocumentController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID commentId,
-			@RequestBody(required = false) ResolveCommentRequest request) {
+			@Valid @RequestBody(required = false) ResolveCommentRequest request) {
 		return documentService.resolveComment(actorId, documentId, commentId, request);
 	}
 
@@ -125,7 +130,7 @@ public class DocumentController {
 	public DraftResponse autosaveDraft(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody AutosaveDraftRequest request) {
+			@Valid @RequestBody AutosaveDraftRequest request) {
 		return documentService.autosaveDraft(actorId, documentId, request);
 	}
 
@@ -154,7 +159,7 @@ public class DocumentController {
 	public ImportDocumentResponse importDocument(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody ImportDocumentRequest request) {
+			@Valid @RequestBody ImportDocumentRequest request) {
 		return documentService.importDocument(actorId, documentId, request);
 	}
 
@@ -163,7 +168,7 @@ public class DocumentController {
 	public ExportDocumentResponse exportDocument(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody ExportDocumentRequest request) {
+			@Valid @RequestBody ExportDocumentRequest request) {
 		return documentService.exportDocument(actorId, documentId, request);
 	}
 }

@@ -19,6 +19,7 @@ import lombok.Setter;
 public class Comment {
 	@Id
 	private UUID id;
+	@Column(nullable = false)
 	private UUID documentId;
 	private UUID commitId;
 	private UUID blockId;
@@ -28,11 +29,13 @@ public class Comment {
 	@Column(length = 1000)
 	private String anchorText;
 	private UUID parentCommentId;
+	@Column(nullable = false)
 	private UUID authorId;
-	@Column(length = 4000)
+	@Column(nullable = false, length = 4000)
 	private String body;
 	private boolean isResolved;
 	private UUID resolvedById;
 	private Instant resolvedAt;
+	@Column(nullable = false)
 	private Instant createdAt;
 }

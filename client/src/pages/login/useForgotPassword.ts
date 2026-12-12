@@ -16,9 +16,7 @@ function useForgotPassword() {
       await authService.requestPasswordReset(email)
       setIsSubmitted(true)
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to request a password reset. Please try again.')
     } finally {

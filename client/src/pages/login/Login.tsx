@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import GoogleAuthButton from '../../components/GoogleAuthButton/GoogleAuthButton'
-import { FormError, SubmitButtonContent } from '../components/FormConditionalContent'
+import authService from '../../services/authservice'
+import { FormError, FormSuccess, SubmitButtonContent } from '../components/FormConditionalContent'
 import PasswordInput from '../components/PasswordInput'
 import useLogin from './useLogin'
 
@@ -31,6 +32,7 @@ function Login() {
           <span className="text-[10px] font-bold tracking-widest text-[#87977a]">WELCOME BACK</span>
           <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">Good to see you.</h2>
           <p className="mt-2 mb-7 text-sm text-[#8b878e]">Log in and get back to your good ideas.</p>
+          <FormSuccess className="mb-5 rounded-md bg-amber-50 p-3 text-sm text-amber-900" message={authService.hasSessionExpired() ? 'Your session has expired. Please log in again.' : ''} />
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="login-email">Email address</label>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="login-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />

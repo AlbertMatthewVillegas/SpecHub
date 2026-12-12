@@ -1,11 +1,15 @@
 import { Link, Navigate } from 'react-router'
+import { FormSuccess } from '../components/FormConditionalContent'
+import Pagination from '../components/Pagination'
+import useNotice from '../components/useNotice'
 import authService from '../../services/authservice'
 import HomeDocumentsSection from './HomeDocumentsSection'
 import useHome from './useHome'
 
 function Home() {
   const user = authService.getCurrentUser()
-  const { documents, loadError, isLoading } = useHome(user?.id)
+  const notice = useNotice()
+  const { documents, totalDocuments, totalPages, page, showPage, loadError, isLoading } = useHome(user?.id)
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -45,7 +49,18 @@ function Home() {
           </div>
         </div>
 
-        <HomeDocumentsSection documents={documents} userId={user.id} loadError={loadError} isLoading={isLoading} />
+        <FormSuccess
+          className="mt-8 rounded-xl border border-[#cfe0c4] bg-[#f3f7ef] p-4 text-sm text-[#34594c]"
+          message={notice}
+        />
+        <HomeDocumentsSection
+          documents={documents}
+          isLoading={isLoading}
+          loadError={loadError}
+          totalDocuments={totalDocuments}
+          userId={user.id}
+        />
+        <Pagination isLoading={isLoading} label="Document pages" onChange={showPage} page={page} totalPages={totalPages} />
       </section>
     </main>
   )

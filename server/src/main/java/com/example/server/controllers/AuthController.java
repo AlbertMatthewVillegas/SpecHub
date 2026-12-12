@@ -7,6 +7,7 @@ import com.example.server.auth.dto.RegisterRequest;
 import com.example.server.services.AuthService;
 import com.example.server.services.GoogleAuthService;
 import com.example.server.services.PasswordResetService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,17 +36,17 @@ public class AuthController {
 	}
 
 	@PostMapping("/google")
-	public AuthResponse googleLogin(@RequestBody GoogleAuthRequest request) {
+	public AuthResponse googleLogin(@Valid @RequestBody GoogleAuthRequest request) {
 		return googleAuthService.authenticate(request.credential());
 	}
 
 	@PostMapping("/login")
-	public AuthResponse login(@RequestBody LoginRequest request) {
+	public AuthResponse login(@Valid @RequestBody LoginRequest request) {
 		return authService.login(request.email(), request.password());
 	}
 
 	@PostMapping("/register")
-	public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
+	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
 		// 202: the email belongs to a Google account, so a set-password link was emailed instead.
 		return authService.register(request.name(), request.email(), request.password())
 				.map(ResponseEntity::ok)
@@ -53,14 +54,15 @@ public class AuthController {
 	}
 
 	@PostMapping("/password-reset/request")
-	public ResponseEntity<Void> requestPasswordReset(@RequestBody PasswordResetService.Request request) {
+	public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody PasswordResetService.Request request) {
+		passwordResetService.requireMailServer();
 		passwordResetService.requestReset(request.email());
 		return ResponseEntity.accepted().build();
 	}
 
 	@PostMapping("/password-reset/confirm")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void confirmPasswordReset(@RequestBody PasswordResetService.Confirmation request) {
+	public void confirmPasswordReset(@Valid @RequestBody PasswordResetService.Confirmation request) {
 		passwordResetService.resetPassword(request.token(), request.newPassword());
 	}
 

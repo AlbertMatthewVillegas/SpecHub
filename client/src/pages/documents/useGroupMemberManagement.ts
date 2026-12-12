@@ -87,6 +87,10 @@ function useGroupMemberManagement(
   }
 
   async function removeMember(member: GroupMember) {
+    if (!window.confirm(`Remove ${member.displayName} from this group? They lose the role the group gives them.`)) {
+      return
+    }
+
     setError('')
     setPendingUserId(member.userId)
     try {

@@ -40,6 +40,8 @@ import com.example.server.entities.EntityEnums.DocumentBlockType;
 import com.example.server.entities.EntityEnums.Permission;
 import com.example.server.entities.MergeConflict;
 import com.example.server.entities.User;
+import com.example.server.paging.PageRequests;
+import com.example.server.paging.PageResponse;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.ChangeRequestCommentRepository;
 import com.example.server.repositories.ChangeRequestRepository;
@@ -50,6 +52,8 @@ import com.example.server.repositories.DocumentRepository;
 import com.example.server.repositories.MergeConflictRepository;
 import com.example.server.repositories.UserRepository;
 import com.example.server.versioncontrol.dto.CommitResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -183,20 +187,21 @@ public class ChangeRequestService {
 
 	/** FR-4.1, FR-4.6: List a document's change requests, newest first, optionally only those with a status. */
 	@Transactional(readOnly = true)
-	public List<ChangeRequestSummary> listChangeRequests(UUID actorId, UUID documentId, ChangeRequestStatus status) {
+	public PageResponse<ChangeRequestSummary> listChangeRequests(
+			UUID actorId, UUID documentId, ChangeRequestStatus status, int page, int size) {
 		requireAuthenticated(actorId);
 		if (documentId == null) {
 			throw badRequest("Document ID is required");
 		}
 		accessService.requireDocumentPermission(actorId, documentId, Permission.VIEW);
-		List<ChangeRequest> found = changeRequests.findAllByDocumentIdOrderByCreatedAtDesc(documentId).stream()
-				.filter(changeRequest -> status == null || status == changeRequest.getStatus())
-				.toList();
+		Pageable pageable = PageRequests.newestFirst(page, size, "createdAt");
+		Page<ChangeRequest> found = status == null
+				? changeRequests.findAllByDocumentId(documentId, pageable)
+				: changeRequests.findAllByDocumentIdAndStatus(documentId, status, pageable);
 		Map<UUID, String> branchNames = new HashMap<>();
 		branches.findAllByDocumentId(documentId).forEach(branch -> branchNames.put(branch.getId(), branch.getName()));
 		Map<UUID, String> names = userNames(found.stream().map(ChangeRequest::getCreatedById).toList());
-		return found.stream()
-				.map(changeRequest -> new ChangeRequestSummary(
+		return PageResponse.from(found, changeRequest -> new ChangeRequestSummary(
 						changeRequest.getId(),
 						changeRequest.getDocumentId(),
 						changeRequest.getTitle(),
@@ -210,8 +215,7 @@ public class ChangeRequestService {
 						changeRequest.getCreatedAt(),
 						changeRequest.getUpdatedAt(),
 						changeRequest.getClosedAt(),
-						comments.findAllByChangeRequestIdOrderByCreatedAtAsc(changeRequest.getId()).size()))
-				.toList();
+						comments.findAllByChangeRequestIdOrderByCreatedAtAsc(changeRequest.getId()).size()));
 	}
 
 	/**

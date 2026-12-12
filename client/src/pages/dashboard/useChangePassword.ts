@@ -36,9 +36,7 @@ function useChangePassword() {
         : 'Your password has been set. You can now log in with your email or Google.')
       setHasPassword(true)
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to change your password. Please try again.')
     } finally {

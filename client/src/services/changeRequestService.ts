@@ -5,6 +5,7 @@ import type {
   Permission,
   UUID,
 } from '../entities/common'
+import { apiFetch, describeError, isPage, type Page } from './apiClient'
 import authService from './authservice'
 import { DocumentRequestError, type DocumentBlockInput } from './documentService'
 
@@ -219,12 +220,12 @@ async function requestChangeRequests(path: string, action: string, init?: Reques
   }
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/change-requests${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/change-requests${path}`, { ...init, headers })
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new DocumentRequestError(response.status, getRequestError(response.status, action))
+    throw new DocumentRequestError(response.status, await describeError(response, getRequestError(response.status, action)))
   }
   return response.status === 204 ? null : response.json()
 }
@@ -329,14 +330,28 @@ const changeRequestService = {
     return isChangeRequest(result) ? result : invalidResponse()
   },
 
-  /** FR-4.1: A document's change requests, newest first; optionally only those with one status. */
-  async listChangeRequests(documentId: UUID, status?: ChangeRequestStatus | null): Promise<ChangeRequestSummary[]> {
-    const params = new URLSearchParams({ documentId })
+  /** FR-4.1: One page of a document's change requests, newest first; optionally only those with one status. */
+  async listChangeRequests(
+    documentId: UUID, status: ChangeRequestStatus | null, page: number, size = 20,
+  ): Promise<Page<ChangeRequestSummary>> {
+    const params = new URLSearchParams({ documentId, page: String(page), size: String(size) })
     if (status) {
       params.set('status', status)
     }
     const result = await requestChangeRequests(`?${params}`, 'load change requests')
-    return Array.isArray(result) && result.every(isSummary) ? result : invalidResponse()
+    return isPage(result, isSummary) ? result : invalidResponse()
+  },
+
+  /** Every change request with one status. */
+  async listAllChangeRequests(documentId: UUID, status: ChangeRequestStatus): Promise<ChangeRequestSummary[]> {
+    const found: ChangeRequestSummary[] = []
+    for (let page = 0; ; page += 1) {
+      const result = await changeRequestService.listChangeRequests(documentId, status, page, 100)
+      found.push(...result.items)
+      if (page + 1 >= result.totalPages) {
+        return found
+      }
+    }
   },
 
   /** Everything the change request page shows, with its merge status worked out afresh. */

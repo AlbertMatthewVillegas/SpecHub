@@ -4,6 +4,8 @@ import java.util.UUID;
 import java.util.List;
 
 import com.example.server.entities.ChangeRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import static com.example.server.entities.EntityEnums.ChangeRequestStatus;
 
@@ -12,7 +14,9 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
 
 	boolean existsBySourceBranchIdAndStatus(UUID sourceBranchId, ChangeRequestStatus status);
 
-	List<ChangeRequest> findAllByDocumentIdOrderByCreatedAtDesc(UUID documentId);
+	Page<ChangeRequest> findAllByDocumentId(UUID documentId, Pageable pageable);
+
+	Page<ChangeRequest> findAllByDocumentIdAndStatus(UUID documentId, ChangeRequestStatus status, Pageable pageable);
 
 	boolean existsByTargetBranchIdAndStatus(UUID targetBranchId, ChangeRequestStatus status);
 

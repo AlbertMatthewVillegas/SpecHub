@@ -25,7 +25,7 @@ function useCreateDocument() {
         title: trimmedTitle,
         description: description.trim(),
       })
-      navigate('/home')
+      navigate('/home', { state: { notice: `“${trimmedTitle}” was created.` } })
     } catch (caughtError) {
       setError(caughtError instanceof Error
         ? caughtError.message
@@ -34,7 +34,18 @@ function useCreateDocument() {
     }
   }
 
-  return { title, setTitle, description, setDescription, error, isSubmitting, handleSubmit }
+  // The last error is about what was submitted, so it no longer applies once the form changes.
+  const changeTitle = (value: string) => {
+    setTitle(value)
+    setError('')
+  }
+
+  const changeDescription = (value: string) => {
+    setDescription(value)
+    setError('')
+  }
+
+  return { title, setTitle: changeTitle, description, setDescription: changeDescription, error, isSubmitting, handleSubmit }
 }
 
 export default useCreateDocument

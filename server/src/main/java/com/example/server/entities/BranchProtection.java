@@ -26,7 +26,7 @@ import static com.example.server.entities.EntityEnums.Role;
 public class BranchProtection {
 	@Id
 	private UUID id;
-	@Column(unique = true)
+	@Column(nullable = false)
 	private UUID branchId;
 	private int requiredApprovals;
 	@Enumerated(EnumType.STRING)

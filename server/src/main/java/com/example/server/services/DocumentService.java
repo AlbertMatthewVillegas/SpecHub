@@ -46,6 +46,8 @@ import com.example.server.entities.DocumentBlock;
 import com.example.server.entities.DraftSnapshot;
 import com.example.server.entities.ImportExportRecord;
 import com.example.server.entities.User;
+import com.example.server.paging.PageRequests;
+import com.example.server.paging.PageResponse;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommentRepository;
 import com.example.server.repositories.CommitRepository;
@@ -58,6 +60,7 @@ import com.example.server.repositories.ImportExportRecordRepository;
 import com.example.server.repositories.UserRepository;
 import com.example.server.versioncontrol.dto.CommitResponse;
 import com.example.server.versioncontrol.dto.CreateCommitRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -197,9 +200,9 @@ public class DocumentService {
 		return DocumentResponse.from(savedDocument);
 	}
 
-	/** FR-8.3 (Must): Lists the documents the user owns or has a role on, directly or through a group. */
+	/** FR-8.3 (Must): The documents the user owns or has a role on, directly or through a group, last changed first. */
 	@Transactional(readOnly = true)
-	public List<DocumentResponse> getDocuments(UUID userId) {
+	public PageResponse<DocumentResponse> getDocuments(UUID userId, int page, int size) {
 		if (userId == null) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
 		}
@@ -217,21 +220,11 @@ public class DocumentService {
 		roleAssignments.findAllByUserId(userId).stream()
 				.map(assignment -> assignment.getDocumentId())
 				.forEach(memberDocumentIds::add);
-		if (memberDocumentIds.isEmpty()) {
-			return findOwnedDocuments(userId);
-		}
-
-		return documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.copyOf(memberDocumentIds))
-				.stream()
-				.map(DocumentResponse::from)
-				.toList();
-	}
-
-	private List<DocumentResponse> findOwnedDocuments(UUID userId) {
-		return documents.findAllByOwnerIdOrderByUpdatedAtDesc(userId)
-				.stream()
-				.map(DocumentResponse::from)
-				.toList();
+		Pageable pageable = PageRequests.newestFirst(page, size, "updatedAt");
+		return PageResponse.from(memberDocumentIds.isEmpty()
+				? documents.findAllByOwnerId(userId, pageable)
+				: documents.findAllByOwnerIdOrIdIn(userId, List.copyOf(memberDocumentIds), pageable),
+				DocumentResponse::from);
 	}
 
 	/** FR-1.1 (Must): Get a branch's current content for the editor. {@code branchId} defaults to the default branch. */

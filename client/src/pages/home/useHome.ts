@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { Page } from '../../services/apiClient'
 import documentService, { type DocumentSummary } from '../../services/documentService'
 
 function useHome(userId: string | undefined) {
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [page, setPage] = useState(0)
+  const [result, setResult] = useState<Page<DocumentSummary> | null>(null)
   const [loadError, setLoadError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
@@ -12,10 +14,10 @@ function useHome(userId: string | undefined) {
     }
 
     let isMounted = true
-    documentService.getDocuments()
-      .then((result) => {
+    documentService.getDocuments(page)
+      .then((found) => {
         if (isMounted) {
-          setDocuments(result)
+          setResult(found)
         }
       })
       .catch((error: unknown) => {
@@ -32,9 +34,23 @@ function useHome(userId: string | undefined) {
     return () => {
       isMounted = false
     }
-  }, [userId])
+  }, [userId, page])
 
-  return { documents, loadError, isLoading }
+  function showPage(nextPage: number) {
+    setLoadError('')
+    setIsLoading(true)
+    setPage(nextPage)
+  }
+
+  return {
+    documents: result?.items ?? [],
+    totalDocuments: result?.totalItems ?? 0,
+    totalPages: result?.totalPages ?? 0,
+    page,
+    showPage,
+    loadError,
+    isLoading,
+  }
 }
 
 export default useHome

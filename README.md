@@ -1,5 +1,32 @@
 # SpecHub
 
+## Running and testing
+
+1. Copy `server/.env.example` to `server/.env` and fill it in. Put `VITE_GOOGLE_CLIENT_ID` in `client/.env`. Neither file is committed.
+2. Server: `cd server && ./mvnw spring-boot:run` (Java 17 and PostgreSQL 16).
+3. Client: `cd client && npm install && npm run dev`.
+
+Tests: `cd server && ./mvnw test`. Docker must be running, because the API tests start their own PostgreSQL container. They use neither the development database nor `.env`.
+
+## API conventions
+
+Every error has the same JSON shape, whichever layer it comes from:
+
+```json
+{
+  "timestamp": "2026-12-12T05:57:25.734430Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Document title is required",
+  "path": "/api/documents/create",
+  "fieldErrors": [{ "field": "title", "message": "Document title is required" }]
+}
+```
+
+`fieldErrors` is empty unless request fields were invalid. 503 means that Google or the mail server cannot be reached.
+
+Documents, change requests and compliance check runs are listed one page at a time. They take `page` (from 0) and `size` (at most 100), and answer `{ items, page, size, totalItems, totalPages }`.
+
 ## Entity reference
 
 This document describes every JPA entity in `server/src/main/java/com/example/server/entities`.

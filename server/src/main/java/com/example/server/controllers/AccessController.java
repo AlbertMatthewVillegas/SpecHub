@@ -21,6 +21,7 @@ import com.example.server.access.dto.SetGroupRoleRequest;
 import com.example.server.audit.Audited;
 import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.services.AccessService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,16 +44,6 @@ public class AccessController {
 		this.accessService = accessService;
 	}
 
-	@PostMapping("/authorize")
-	public void authorizeAction() {
-		accessService.authorizeAction();
-	}
-
-	@PostMapping("/permissions/require")
-	public void requirePermission() {
-		accessService.requirePermission();
-	}
-
 	@GetMapping("/documents/{documentId}/groups")
 	public List<GroupResponse> getGroups(
 			@AuthenticationPrincipal UUID userId,
@@ -73,7 +64,7 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID targetUserId,
-			@RequestBody SetDocumentUserRoleRequest request) {
+			@Valid @RequestBody SetDocumentUserRoleRequest request) {
 		return accessService.setDocumentUserRole(userId, documentId, targetUserId, request);
 	}
 
@@ -93,7 +84,7 @@ public class AccessController {
 	public GroupResponse createGroup(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
-			@RequestBody CreateGroupRequest request) {
+			@Valid @RequestBody CreateGroupRequest request) {
 		return accessService.createGroup(userId, documentId, request);
 	}
 
@@ -103,7 +94,7 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID groupId,
-			@RequestBody RenameGroupRequest request) {
+			@Valid @RequestBody RenameGroupRequest request) {
 		return accessService.renameGroup(userId, documentId, groupId, request);
 	}
 
@@ -113,7 +104,7 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID groupId,
-			@RequestBody SetGroupRoleRequest request) {
+			@Valid @RequestBody SetGroupRoleRequest request) {
 		return accessService.setGroupRole(userId, documentId, groupId, request);
 	}
 
@@ -151,7 +142,7 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID groupId,
-			@RequestBody AddGroupMemberRequest request) {
+			@Valid @RequestBody AddGroupMemberRequest request) {
 		return accessService.addGroupMemberByEmail(userId, documentId, groupId, request);
 	}
 
@@ -166,32 +157,12 @@ public class AccessController {
 		accessService.removeGroupMember(userId, documentId, groupId, memberId);
 	}
 
-	@GetMapping("/documents/assert-access")
-	public void assertDocumentAccess() {
-		accessService.assertDocumentAccess();
-	}
-
-	@GetMapping("/actions/allowed")
-	public void canPerformAction() {
-		accessService.canPerformAction();
-	}
-
 	@PutMapping("/branch-approver-groups")
 	@Audited(AuditAction.GATE_CHANGE)
 	public BranchProtectionResponse setBranchApproverGroups(
 			@AuthenticationPrincipal UUID userId,
-			@RequestBody SetBranchApproverGroupsRequest request) {
+			@Valid @RequestBody SetBranchApproverGroupsRequest request) {
 		return accessService.setBranchApproverGroups(userId, request);
-	}
-
-	@GetMapping("/permissions/combined")
-	public void resolveCombinedPermissions() {
-		accessService.resolveCombinedPermissions();
-	}
-
-	@PostMapping("/administrators/assert-not-last")
-	public void assertNotLastAdministrator() {
-		accessService.assertNotLastAdministrator();
 	}
 
 	@GetMapping("/documents/{documentId}/requests/own")
@@ -206,7 +177,7 @@ public class AccessController {
 	public AccessRequestResponse requestDocumentAccess(
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
-			@RequestBody AccessRequestCreateRequest request) {
+			@Valid @RequestBody AccessRequestCreateRequest request) {
 		return accessService.requestDocumentAccess(userId, documentId, request);
 	}
 
@@ -223,7 +194,7 @@ public class AccessController {
 			@AuthenticationPrincipal UUID userId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID requestId,
-			@RequestBody AccessRequestDecisionRequest request) {
+			@Valid @RequestBody AccessRequestDecisionRequest request) {
 		return accessService.decideAccessRequest(userId, documentId, requestId, request);
 	}
 

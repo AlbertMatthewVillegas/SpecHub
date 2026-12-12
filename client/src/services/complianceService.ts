@@ -6,6 +6,7 @@ import type {
   RuleType,
   UUID,
 } from '../entities/common'
+import { apiFetch, isPage, type Page } from './apiClient'
 import authService from './authservice'
 import type { DocumentSummary } from './documentService'
 
@@ -239,9 +240,6 @@ async function getResponseErrorMessage(response: Response, action: string) {
   try {
     const body: unknown = await response.json()
     if (isRecord(body)) {
-      if (typeof body.detail === 'string' && body.detail.length > 0) {
-        return body.detail
-      }
       if (typeof body.message === 'string' && body.message.length > 0) {
         return body.message
       }
@@ -263,7 +261,7 @@ async function requestCompliance(path: string, action: string, init?: RequestIni
 
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/compliance${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/compliance${path}`, { ...init, headers })
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()
@@ -392,10 +390,15 @@ const complianceService = {
     )
     return parseArray(response, isComplianceRuleVersion, 'rules in force')
   },
-  async getCheckResults(documentId: UUID): Promise<ComplianceCheckRunItem[]> {
-    const response = await requestCompliance(documentPath(documentId, '/checks'), 'load compliance results')
-    const runs = await parseArray(response, isComplianceCheckRun, 'compliance results')
-    return requireSameDocument(runs, documentId, 'compliance results')
+  /** One page of a document's check runs, newest first. */
+  async getCheckResults(documentId: UUID, page: number): Promise<Page<ComplianceCheckRunItem>> {
+    const response = await requestCompliance(documentPath(documentId, `/checks?page=${page}`), 'load compliance results')
+    const result: unknown = await response.json()
+    if (!isPage(result, isComplianceCheckRun)) {
+      throw new Error('The server returned an invalid compliance results response.')
+    }
+    requireSameDocument(result.items, documentId, 'compliance results')
+    return result
   },
   async checkDraft(documentId: UUID, blocks: DraftComplianceBlock[]): Promise<DraftComplianceCheckReport> {
     const response = await requestCompliance(

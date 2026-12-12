@@ -1,4 +1,5 @@
 import type { ApprovalDecision, ChangeRequestStatus, Role, UUID } from '../entities/common'
+import { apiFetch, describeError } from './apiClient'
 import authService from './authservice'
 import { DocumentRequestError } from './documentService'
 
@@ -146,12 +147,12 @@ async function requestMergeGates(path: string, action: string, init?: RequestIni
   }
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/merge-gates${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/merge-gates${path}`, { ...init, headers })
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new DocumentRequestError(response.status, getRequestError(response.status, action))
+    throw new DocumentRequestError(response.status, await describeError(response, getRequestError(response.status, action)))
   }
   return response.json()
 }

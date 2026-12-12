@@ -78,6 +78,7 @@ public class AuthService {
 		User existingUser = users.findByEmail(normalizedEmail).orElse(null);
 		if (existingUser != null) {
 			if (existingUser.isActive() && existingUser.getPasswordHash() == null) {
+				passwordResetService.requireMailServer();
 				passwordResetService.requestReset(normalizedEmail);
 				return Optional.empty();
 			}

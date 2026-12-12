@@ -35,9 +35,7 @@ function useResetPassword() {
       await authService.resetPassword(token, password)
       setIsSubmitted(true)
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to reset your password. Please try again.')
     } finally {

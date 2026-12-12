@@ -1,6 +1,5 @@
 package com.example.server.controllers;
 
-import java.util.List;
 import java.util.UUID;
 
 import com.example.server.audit.Audited;
@@ -16,7 +15,9 @@ import com.example.server.change_requests.dto.MergeStatusResponse;
 import com.example.server.change_requests.dto.ResolveConflictRequest;
 import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.entities.EntityEnums.ChangeRequestStatus;
+import com.example.server.paging.PageResponse;
 import com.example.server.services.ChangeRequestService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,16 +43,18 @@ public class ChangeRequestController {
 	@Audited(AuditAction.CHANGE_REQUEST_OPEN)
 	public ChangeRequestResponse createChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody CreateChangeRequestRequest request) {
+			@Valid @RequestBody CreateChangeRequestRequest request) {
 		return changeRequestService.createChangeRequest(actorId, request);
 	}
 
 	@GetMapping
-	public List<ChangeRequestSummary> listChangeRequests(
+	public PageResponse<ChangeRequestSummary> listChangeRequests(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestParam UUID documentId,
-			@RequestParam(required = false) ChangeRequestStatus status) {
-		return changeRequestService.listChangeRequests(actorId, documentId, status);
+			@RequestParam(required = false) ChangeRequestStatus status,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return changeRequestService.listChangeRequests(actorId, documentId, status, page, size);
 	}
 
 	@GetMapping("/{changeRequestId}")
@@ -80,7 +83,7 @@ public class ChangeRequestController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
 			@PathVariable UUID conflictId,
-			@RequestBody ResolveConflictRequest request) {
+			@Valid @RequestBody ResolveConflictRequest request) {
 		return changeRequestService.resolveConflict(actorId, changeRequestId, conflictId, request);
 	}
 
@@ -96,7 +99,7 @@ public class ChangeRequestController {
 	public ChangeRequestDetailResponse mergeChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
-			@RequestBody MergeChangeRequestRequest request) {
+			@Valid @RequestBody MergeChangeRequestRequest request) {
 		return changeRequestService.mergeChangeRequest(actorId, changeRequestId, request);
 	}
 
@@ -105,7 +108,7 @@ public class ChangeRequestController {
 	public ChangeRequestCommentResponse commentOnChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
-			@RequestBody CreateChangeRequestCommentRequest request) {
+			@Valid @RequestBody CreateChangeRequestCommentRequest request) {
 		return changeRequestService.commentOnChangeRequest(actorId, changeRequestId, request);
 	}
 
@@ -114,7 +117,7 @@ public class ChangeRequestController {
 	public ChangeRequestDetailResponse rejectChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
-			@RequestBody(required = false) CloseChangeRequestRequest request) {
+			@Valid @RequestBody(required = false) CloseChangeRequestRequest request) {
 		return changeRequestService.rejectChangeRequest(actorId, changeRequestId, request);
 	}
 
@@ -123,7 +126,7 @@ public class ChangeRequestController {
 	public ChangeRequestDetailResponse withdrawChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID changeRequestId,
-			@RequestBody(required = false) CloseChangeRequestRequest request) {
+			@Valid @RequestBody(required = false) CloseChangeRequestRequest request) {
 		return changeRequestService.withdrawChangeRequest(actorId, changeRequestId, request);
 	}
 }

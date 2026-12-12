@@ -14,8 +14,10 @@ import com.example.server.compliance.dto.DraftComplianceCheckResponse;
 import com.example.server.compliance.dto.SetComplianceRuleEnabledRequest;
 import com.example.server.documents.dto.DocumentResponse;
 import com.example.server.entities.EntityEnums.AuditAction;
+import com.example.server.paging.PageResponse;
 import com.example.server.services.AccessService;
 import com.example.server.services.ComplianceService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +67,7 @@ public class ComplianceController {
 	public ComplianceRuleResponse createComplianceRule(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody ComplianceRuleRequest request) {
+			@Valid @RequestBody ComplianceRuleRequest request) {
 		return complianceService.createComplianceRule(actorId, documentId, request);
 	}
 
@@ -91,7 +93,7 @@ public class ComplianceController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID ruleId,
-			@RequestBody ComplianceRuleRequest request) {
+			@Valid @RequestBody ComplianceRuleRequest request) {
 		return complianceService.updateComplianceRule(actorId, documentId, ruleId, request);
 	}
 
@@ -101,7 +103,7 @@ public class ComplianceController {
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
 			@PathVariable UUID ruleId,
-			@RequestBody SetComplianceRuleEnabledRequest request) {
+			@Valid @RequestBody SetComplianceRuleEnabledRequest request) {
 		return complianceService.setRuleEnabled(actorId, documentId, ruleId, request);
 	}
 
@@ -114,17 +116,19 @@ public class ComplianceController {
 	}
 
 	@GetMapping("/documents/{documentId}/checks")
-	public List<ComplianceCheckRunResponse> getCheckResults(
+	public PageResponse<ComplianceCheckRunResponse> getCheckResults(
 			@AuthenticationPrincipal UUID actorId,
-			@PathVariable UUID documentId) {
-		return complianceService.getCheckResults(actorId, documentId);
+			@PathVariable UUID documentId,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return complianceService.getCheckResults(actorId, documentId, page, size);
 	}
 
 	@PostMapping("/documents/{documentId}/checks/draft")
 	public DraftComplianceCheckResponse checkDraft(
 			@AuthenticationPrincipal UUID actorId,
 			@PathVariable UUID documentId,
-			@RequestBody DraftComplianceCheckRequest request) {
+			@Valid @RequestBody DraftComplianceCheckRequest request) {
 		return complianceService.checkDraft(actorId, documentId, request);
 	}
 

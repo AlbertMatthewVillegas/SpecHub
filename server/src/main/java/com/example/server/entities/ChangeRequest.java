@@ -23,14 +23,20 @@ import static com.example.server.entities.EntityEnums.ChangeRequestStatus;
 public class ChangeRequest {
 	@Id
 	private UUID id;
+	@Column(nullable = false)
 	private UUID documentId;
+	@Column(nullable = false)
 	private UUID sourceBranchId;
+	@Column(nullable = false)
 	private UUID targetBranchId;
+	@Column(nullable = false, length = 160)
 	private String title;
 	@Column(length = 1000)
 	private String description;
 	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
 	private ChangeRequestStatus status;
+	@Column(nullable = false)
 	private UUID createdById;
 	private UUID mergedCommitId;
 	private UUID closedById;
@@ -42,6 +48,7 @@ public class ChangeRequest {
 	private UUID closedSourceHeadCommitId;
 	private UUID closedTargetHeadCommitId;
 	private UUID closedBaseCommitId;
+	@Column(nullable = false)
 	private Instant createdAt;
 	private Instant updatedAt;
 }

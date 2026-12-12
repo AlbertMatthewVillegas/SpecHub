@@ -5,6 +5,7 @@ import type { ChangeRequestStatus } from '../../entities/common'
 import authService from '../../services/authservice'
 import changeRequestService, { type ChangeRequestSummary } from '../../services/changeRequestService'
 import formatCommitTime from '../word-editor/history/formatCommitTime'
+import Pagination from '../components/Pagination'
 import PageFrame from './PageFrame'
 import StatusBadge from './StatusBadge'
 
@@ -16,7 +17,7 @@ const filters: { value: ChangeRequestStatus | 'ALL', label: string }[] = [
   { value: 'ALL', label: 'All' },
 ]
 
-type Result = { key: string, error: string, requests: ChangeRequestSummary[] }
+type Result = { key: string, error: string, requests: ChangeRequestSummary[], totalPages: number }
 
 /** FR-4.1, FR-4.6: A document's change requests, filtered by outcome. */
 function ChangeRequestList() {
@@ -25,7 +26,8 @@ function ChangeRequestList() {
   const [searchParams, setSearchParams] = useSearchParams()
   const statusParam = searchParams.get('status')
   const filter = filters.find((option) => option.value === statusParam)?.value ?? 'OPEN'
-  const key = `${documentId}:${filter}`
+  const page = Math.max(0, (Number.parseInt(searchParams.get('page') ?? '1', 10) || 1) - 1)
+  const key = `${documentId}:${filter}:${page}`
   const [result, setResult] = useState<Result | null>(null)
 
   useEffect(() => {
@@ -33,17 +35,19 @@ function ChangeRequestList() {
       return
     }
     let cancelled = false
-    changeRequestService.listChangeRequests(documentId, filter === 'ALL' ? null : filter)
-      .then((requests) => !cancelled && setResult({ key, error: '', requests }))
+    changeRequestService.listChangeRequests(documentId, filter === 'ALL' ? null : filter, page)
+      .then((found) => !cancelled
+        && setResult({ key, error: '', requests: found.items, totalPages: found.totalPages }))
       .catch((error: unknown) => !cancelled && setResult({
         key,
         error: error instanceof Error ? error.message : 'Unable to load change requests.',
         requests: [],
+        totalPages: 0,
       }))
     return () => {
       cancelled = true
     }
-  }, [documentId, filter, key])
+  }, [documentId, filter, page, key])
 
   if (!user) {
     return <Navigate replace to="/login" />
@@ -111,6 +115,16 @@ function ChangeRequestList() {
           </Link>
         ))}
       </div>
+      <Pagination
+        isLoading={isLoading}
+        label="Change request pages"
+        onChange={(next) => setSearchParams({
+          ...(filter === 'OPEN' ? {} : { status: filter }),
+          ...(next === 0 ? {} : { page: String(next + 1) }),
+        }, { replace: true })}
+        page={page}
+        totalPages={result?.totalPages ?? 0}
+      />
     </PageFrame>
   )
 }

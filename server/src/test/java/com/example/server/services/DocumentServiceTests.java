@@ -19,6 +19,7 @@ import com.example.server.entities.Commit;
 import com.example.server.entities.Document;
 import com.example.server.entities.GroupMembership;
 import com.example.server.entities.DocumentRoleAssignment;
+import com.example.server.paging.PageRequests;
 import com.example.server.repositories.BranchRepository;
 import com.example.server.repositories.CommentRepository;
 import com.example.server.repositories.DocumentBlockRepository;
@@ -35,11 +36,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTests {
+	private static final Pageable FIRST_PAGE = PageRequests.newestFirst(0, 12, "updatedAt");
+
 	@Mock
 	private AuditLog auditLog;
 	@Mock
@@ -95,13 +101,13 @@ class DocumentServiceTests {
 		memberDocument.setId(memberDocumentId);
 		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of(membership));
 		when(roleAssignments.findAllByGroupIdIn(List.of(groupId))).thenReturn(List.of(groupRole));
-		when(documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(memberDocumentId)))
-				.thenReturn(List.of(memberDocument, ownedDocument));
+		when(documents.findAllByOwnerIdOrIdIn(userId, List.of(memberDocumentId), FIRST_PAGE))
+				.thenReturn(new PageImpl<>(List.of(memberDocument, ownedDocument)));
 
-		List<DocumentResponse> result = service.getDocuments(userId);
+		List<DocumentResponse> result = service.getDocuments(userId, 0, 12).items();
 
 		assertEquals(List.of(memberDocumentId, ownedDocumentId), result.stream().map(DocumentResponse::id).toList());
-		verify(documents).findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(memberDocumentId));
+		verify(documents).findAllByOwnerIdOrIdIn(userId, List.of(memberDocumentId), FIRST_PAGE);
 	}
 
 	@Test
@@ -112,10 +118,10 @@ class DocumentServiceTests {
 		membership.setGroupId(groupId);
 		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of(membership));
 		when(roleAssignments.findAllByGroupIdIn(List.of(groupId))).thenReturn(List.of());
-		when(documents.findAllByOwnerIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+		when(documents.findAllByOwnerId(userId, FIRST_PAGE)).thenReturn(Page.empty());
 
-		assertEquals(List.of(), service.getDocuments(userId));
-		verify(documents, never()).findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(any(), any());
+		assertEquals(List.of(), service.getDocuments(userId, 0, 12).items());
+		verify(documents, never()).findAllByOwnerIdOrIdIn(any(), any(), any());
 	}
 
 	@Test
@@ -124,12 +130,12 @@ class DocumentServiceTests {
 		Document ownedDocument = new Document();
 		ownedDocument.setId(UUID.randomUUID());
 		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of());
-		when(documents.findAllByOwnerIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of(ownedDocument));
+		when(documents.findAllByOwnerId(userId, FIRST_PAGE)).thenReturn(new PageImpl<>(List.of(ownedDocument)));
 
-		List<DocumentResponse> result = service.getDocuments(userId);
+		List<DocumentResponse> result = service.getDocuments(userId, 0, 12).items();
 
 		assertEquals(List.of(ownedDocument.getId()), result.stream().map(DocumentResponse::id).toList());
-		verify(documents).findAllByOwnerIdOrderByUpdatedAtDesc(userId);
+		verify(documents).findAllByOwnerId(userId, FIRST_PAGE);
 	}
 
 	@Test
@@ -143,10 +149,10 @@ class DocumentServiceTests {
 		sharedDocument.setId(documentId);
 		when(memberships.findAllByUserIdOrderByAddedAtAsc(userId)).thenReturn(List.of());
 		when(roleAssignments.findAllByUserId(userId)).thenReturn(List.of(assignment));
-		when(documents.findAllByOwnerIdOrIdInOrderByUpdatedAtDesc(userId, List.of(documentId)))
-				.thenReturn(List.of(sharedDocument));
+		when(documents.findAllByOwnerIdOrIdIn(userId, List.of(documentId), FIRST_PAGE))
+				.thenReturn(new PageImpl<>(List.of(sharedDocument)));
 
-		List<DocumentResponse> result = service.getDocuments(userId);
+		List<DocumentResponse> result = service.getDocuments(userId, 0, 12).items();
 
 		assertEquals(List.of(documentId), result.stream().map(DocumentResponse::id).toList());
 	}

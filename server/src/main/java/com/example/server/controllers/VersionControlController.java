@@ -22,6 +22,7 @@ import com.example.server.versioncontrol.dto.VersionComparisonResponse;
 import com.example.server.versioncontrol.dto.RenameBranchRequest;
 import com.example.server.versioncontrol.dto.RestoreVersionRequest;
 import com.example.server.services.VersionControlService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,7 +48,7 @@ public class VersionControlController {
 	@Audited(AuditAction.COMMIT)
 	public CommitResponse createCommit(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody CreateCommitRequest request) {
+			@Valid @RequestBody CreateCommitRequest request) {
 		return versionControlService.createCommit(actorId, request);
 	}
 
@@ -63,7 +64,7 @@ public class VersionControlController {
 	@Audited(AuditAction.BRANCH_CREATE)
 	public BranchResponse createBranch(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody CreateBranchRequest request) {
+			@Valid @RequestBody CreateBranchRequest request) {
 		return versionControlService.createBranch(actorId, request);
 	}
 
@@ -71,7 +72,7 @@ public class VersionControlController {
 	@Audited(AuditAction.BRANCH_RENAME)
 	public BranchResponse renameBranch(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody RenameBranchRequest request) {
+			@Valid @RequestBody RenameBranchRequest request) {
 		return versionControlService.renameBranch(actorId, request);
 	}
 
@@ -96,7 +97,7 @@ public class VersionControlController {
 	@Audited(AuditAction.TAG)
 	public TagResponse createTag(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody CreateTagRequest request) {
+			@Valid @RequestBody CreateTagRequest request) {
 		return versionControlService.createTag(actorId, request);
 	}
 
@@ -126,17 +127,12 @@ public class VersionControlController {
 				new HistoryFilter(authorId, since, until, madeOnBranchId, tag, taggedOnly, query));
 	}
 
-	@GetMapping("/versions")
-	public void getVersion() {
-		versionControlService.getVersion();
-	}
-
 	@PostMapping("/versions/restore")
 	@ResponseStatus(HttpStatus.CREATED)
 	@Audited(AuditAction.RESTORE)
 	public CommitResponse restoreVersion(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody RestoreVersionRequest request) {
+			@Valid @RequestBody RestoreVersionRequest request) {
 		return versionControlService.restoreVersion(actorId, request);
 	}
 
@@ -151,7 +147,7 @@ public class VersionControlController {
 	@Audited(AuditAction.SET_APPROVED_VERSION)
 	public ApprovedVersionResponse setApprovedVersion(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody SetApprovedVersionRequest request) {
+			@Valid @RequestBody SetApprovedVersionRequest request) {
 		return versionControlService.setApprovedVersion(actorId, request);
 	}
 
@@ -168,21 +164,6 @@ public class VersionControlController {
 			@RequestParam UUID documentId,
 			@RequestParam(required = false) UUID commitId) {
 		return versionControlService.getNonApprovedWarning(actorId, documentId, commitId);
-	}
-
-	@PostMapping("/commits/validate-rationale")
-	public void validateCommitRationale() {
-		versionControlService.validateCommitRationale();
-	}
-
-	@PostMapping("/commits/timestamp")
-	public void recordCommitTimestamp() {
-		versionControlService.recordCommitTimestamp();
-	}
-
-	@PostMapping("/history/assert-immutable")
-	public void assertHistoryImmutable() {
-		versionControlService.assertHistoryImmutable();
 	}
 
 	@GetMapping("/versions/compare")
@@ -202,11 +183,6 @@ public class VersionControlController {
 			@RequestParam UUID fromCommitId,
 			@RequestParam UUID toCommitId) {
 		return versionControlService.compareVersions(actorId, documentId, fromCommitId, toCommitId, true);
-	}
-
-	@GetMapping("/history/attribution")
-	public void getHistoryWithAttribution() {
-		versionControlService.getHistoryWithAttribution();
 	}
 
 	/** FR-3.6 (Could): Filter the history; the same as {@code /commits/history} with filters. */

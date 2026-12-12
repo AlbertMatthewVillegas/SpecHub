@@ -3,6 +3,7 @@ package com.example.server.entities;
 import java.time.Instant;
 import java.util.UUID;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -24,6 +25,7 @@ import static com.example.server.entities.EntityEnums.ConflictResolutionChoice;
 public class MergeConflict {
 	@Id
 	private UUID id;
+	@Column(nullable = false)
 	private UUID changeRequestId;
 	private UUID blockId;
 	/** The merge this conflict belongs to: it is only valid while the branches are at these commits. */

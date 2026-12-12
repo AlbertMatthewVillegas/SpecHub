@@ -19,6 +19,7 @@ import lombok.Setter;
 public class ChangeRequestComment {
 	@Id
 	private UUID id;
+	@Column(nullable = false)
 	private UUID changeRequestId;
 	private UUID diffEntryId;
 	/** The changed block commented on, with the commit it is in; both null for a comment on the whole request. */
@@ -26,8 +27,10 @@ public class ChangeRequestComment {
 	private UUID commitId;
 	@Column(length = 1000)
 	private String anchorText;
+	@Column(nullable = false)
 	private UUID authorId;
-	@Column(length = 4000)
+	@Column(nullable = false, length = 4000)
 	private String body;
+	@Column(nullable = false)
 	private Instant createdAt;
 }

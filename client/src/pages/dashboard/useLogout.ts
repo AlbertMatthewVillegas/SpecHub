@@ -14,9 +14,7 @@ function useLogout() {
       await authService.logout()
       navigate('/login', { replace: true })
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Please try again.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to log out. Please try again.')
     } finally {

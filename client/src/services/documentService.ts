@@ -1,4 +1,5 @@
 import type { DocumentBlockType, UUID } from '../entities/common'
+import { apiFetch, describeError, isPage, type Page } from './apiClient'
 import authService from './authservice'
 
 export interface DocumentSummary {
@@ -188,13 +189,13 @@ async function requestDocuments(path: string, action: string, init?: RequestInit
 
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/documents${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/documents${path}`, { ...init, headers })
 
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new DocumentRequestError(response.status, getRequestError(response.status, action))
+    throw new DocumentRequestError(response.status, await describeError(response, getRequestError(response.status, action)))
   }
   return response
 }
@@ -304,13 +305,10 @@ async function parseDocumentResponse(response: Response): Promise<DocumentSummar
 }
 
 const documentService = {
-  async getDocuments(): Promise<DocumentSummary[]> {
-    const response = await requestDocuments('', 'load documents')
-    const result: unknown = await response.json()
-    if (!Array.isArray(result) || !result.every(isDocumentSummary)) {
-      throw new Error('The server returned an invalid documents response.')
-    }
-    return result
+  /** One page of the user's documents, last changed first. */
+  async getDocuments(page: number): Promise<Page<DocumentSummary>> {
+    const response = await requestDocuments(`?page=${page}`, 'load documents')
+    return parse(response, (value): value is Page<DocumentSummary> => isPage(value, isDocumentSummary))
   },
   /** FR-1.1 (Must): Create and edit structured documents. */
   async createDocument(input: CreateDocumentInput): Promise<DocumentSummary> {

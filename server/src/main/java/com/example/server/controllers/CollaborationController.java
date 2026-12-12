@@ -9,6 +9,7 @@ import com.example.server.collaboration.dto.JoinSessionRequest;
 import com.example.server.collaboration.dto.JoinSessionResponse;
 import com.example.server.entities.EntityEnums.AuditAction;
 import com.example.server.services.CollaborationService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +37,7 @@ public class CollaborationController {
 	public JoinSessionResponse joinCoEditingSession(
 			@AuthenticationPrincipal UUID actorId,
 			@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-			@RequestBody JoinSessionRequest request) {
+			@Valid @RequestBody JoinSessionRequest request) {
 		// The authentication filter has already verified this header.
 		return collaborationService.joinCoEditingSession(actorId, authorization.substring(BEARER.length()), request);
 	}

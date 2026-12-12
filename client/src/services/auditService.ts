@@ -1,6 +1,7 @@
 import type {
   AuditEntry, AuditFilter, AuditIntegrityCheck, AuditLogPage, AuditorView, ComplianceReport, ReportFormat,
 } from '../entities/audit'
+import { apiFetch, describeError } from './apiClient'
 import authService from './authservice'
 import { base64ToBlob, downloadBlob } from './fileDownload'
 
@@ -25,7 +26,7 @@ async function requestAudit(documentId: string, path: string, action: string, me
     authService.notifySessionExpired()
     throw new Error('Your session has expired. Please log in again.')
   }
-  const response = await fetch(`${apiBaseUrl}/api/audit/documents/${encodeURIComponent(documentId)}${path}`, {
+  const response = await apiFetch(`${apiBaseUrl}/api/audit/documents/${encodeURIComponent(documentId)}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}` },
   })
@@ -33,7 +34,7 @@ async function requestAudit(documentId: string, path: string, action: string, me
     if (response.status === 401) {
       authService.notifySessionExpired()
     }
-    throw new Error(getRequestError(response.status, action))
+    throw new Error(await describeError(response, getRequestError(response.status, action)))
   }
   return response.json()
 }

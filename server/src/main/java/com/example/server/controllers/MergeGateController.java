@@ -11,6 +11,7 @@ import com.example.server.merge_gates.dto.MergeGateStatusResponse;
 import com.example.server.merge_gates.dto.SetMergedVersionApprovedRequest;
 import com.example.server.services.MergeGateService;
 import com.example.server.versioncontrol.dto.ApprovedVersionResponse;
+import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +42,7 @@ public class MergeGateController {
 	@Audited(AuditAction.GATE_CHANGE)
 	public BranchProtectionSettingsResponse protectBranch(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody BranchProtectionRequest request) {
+			@Valid @RequestBody BranchProtectionRequest request) {
 		return mergeGateService.protectBranch(actorId, request);
 	}
 
@@ -78,7 +79,7 @@ public class MergeGateController {
 	@Audited(AuditAction.APPROVAL)
 	public MergeGateStatusResponse approveChangeRequest(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody ApprovalDecisionRequest request) {
+			@Valid @RequestBody ApprovalDecisionRequest request) {
 		return mergeGateService.approveChangeRequest(actorId, request);
 	}
 
@@ -86,7 +87,7 @@ public class MergeGateController {
 	@Audited(AuditAction.APPROVAL)
 	public MergeGateStatusResponse rejectApproval(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody ApprovalDecisionRequest request) {
+			@Valid @RequestBody ApprovalDecisionRequest request) {
 		return mergeGateService.rejectApproval(actorId, request);
 	}
 
@@ -102,7 +103,7 @@ public class MergeGateController {
 	@Audited(AuditAction.SET_APPROVED_VERSION)
 	public ApprovedVersionResponse setApprovedVersion(
 			@AuthenticationPrincipal UUID actorId,
-			@RequestBody SetMergedVersionApprovedRequest request) {
+			@Valid @RequestBody SetMergedVersionApprovedRequest request) {
 		return mergeGateService.setApprovedVersion(actorId, request);
 	}
 }

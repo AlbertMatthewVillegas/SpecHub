@@ -13,6 +13,9 @@ type ResultsTab = 'checks' | 'versions' | 'in-force'
 function useComplianceCheckResults() {
   const { documentId } = useParams()
   const [runs, setRuns] = useState<ComplianceCheckRunItem[]>([])
+  const [runPage, setRunPage] = useState(0)
+  const [totalRunPages, setTotalRunPages] = useState(0)
+  const [isLoadingRuns, setIsLoadingRuns] = useState(false)
   const [rules, setRules] = useState<ComplianceRuleItem[]>([])
   const [histories, setHistories] = useState<Record<string, ComplianceRuleVersionItem[]>>({})
   const [inForce, setInForce] = useState<ComplianceRuleVersionItem[]>([])
@@ -32,12 +35,13 @@ function useComplianceCheckResults() {
 
     let isMounted = true
     Promise.all([
-      complianceService.getCheckResults(documentId),
+      complianceService.getCheckResults(documentId, 0),
       complianceService.getRules(documentId),
     ])
       .then(([checkRuns, documentRules]) => {
         if (isMounted) {
-          setRuns(checkRuns)
+          setRuns(checkRuns.items)
+          setTotalRunPages(checkRuns.totalPages)
           setRules(documentRules)
         }
       })
@@ -109,6 +113,24 @@ function useComplianceCheckResults() {
     }
   }, [activeTab, documentId, rules])
 
+  async function loadRunPage(page: number) {
+    if (!documentId) {
+      return
+    }
+    setError('')
+    setIsLoadingRuns(true)
+    try {
+      const result = await complianceService.getCheckResults(documentId, page)
+      setRuns(result.items)
+      setRunPage(page)
+      setTotalRunPages(result.totalPages)
+    } catch (requestError: unknown) {
+      setError(requestError instanceof Error ? requestError.message : 'Unable to load compliance results.')
+    } finally {
+      setIsLoadingRuns(false)
+    }
+  }
+
   async function rerunChecks(runId: string) {
     if (!documentId) {
       return
@@ -116,8 +138,8 @@ function useComplianceCheckResults() {
     setPendingRunId(runId)
     setError('')
     try {
-      const newRun = await complianceService.rerunChecks(documentId, runId)
-      setRuns((currentRuns) => [newRun, ...currentRuns])
+      await complianceService.rerunChecks(documentId, runId)
+      await loadRunPage(0)
     } catch (requestError: unknown) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to rerun compliance checks.')
     } finally {
@@ -158,9 +180,13 @@ function useComplianceCheckResults() {
     isLoading: documentId ? isLoading : false,
     isLoadingHistory,
     isLoadingInForce,
+    isLoadingRuns,
+    loadRunPage,
     pendingRunId,
     rules,
+    runPage,
     runs,
+    totalRunPages,
     setActiveTab: selectTab,
     setAt,
     loadRulesInForce,

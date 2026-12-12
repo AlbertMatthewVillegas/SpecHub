@@ -1,4 +1,5 @@
 import type { UUID } from '../entities/common'
+import { apiFetch } from './apiClient'
 import authService from './authservice'
 
 /** One open editor in a co-editing session. */
@@ -41,7 +42,7 @@ async function requestCollaboration(path: string, init?: RequestInit): Promise<u
   }
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${apiBaseUrl}/api/collaboration${path}`, { ...init, headers })
+  const response = await apiFetch(`${apiBaseUrl}/api/collaboration${path}`, { ...init, headers })
   if (!response.ok) {
     if (response.status === 401) {
       authService.notifySessionExpired()

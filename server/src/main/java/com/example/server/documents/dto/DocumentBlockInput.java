@@ -2,6 +2,8 @@ package com.example.server.documents.dto;
 
 import java.util.Map;
 
+import jakarta.validation.constraints.NotNull;
+
 import static com.example.server.entities.EntityEnums.DocumentBlockType;
 
 /**
@@ -13,7 +15,7 @@ import static com.example.server.entities.EntityEnums.DocumentBlockType;
  * @param editor the editor's serialized node for this block, kept so the editor can rebuild it exactly
  */
 public record DocumentBlockInput(
-		DocumentBlockType type,
+		@NotNull(message = "Every document block needs a type") DocumentBlockType type,
 		String text,
 		String clauseNumber,
 		Integer depth,

@@ -47,7 +47,11 @@ function ComplianceCheckResults() {
           onTabChange={state.setActiveTab}
           pendingRunId={state.pendingRunId}
           rules={state.rules}
+          isLoadingRuns={state.isLoadingRuns}
+          onRunPageChange={state.loadRunPage}
+          runPage={state.runPage}
           runs={state.runs}
+          totalRunPages={state.totalRunPages}
         />
       </section>
     </main>
