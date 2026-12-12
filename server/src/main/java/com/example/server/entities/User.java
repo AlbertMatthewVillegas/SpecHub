@@ -19,14 +19,17 @@ import lombok.Setter;
 public class User {
 	@Id
 	private UUID id;
-	private String googleSubjectId;
 	@Column(unique = true)
+	private String googleSubjectId;
+	@Column(nullable = false, unique = true, length = 254)
 	private String email;
 	@Column(length = 60)
 	private String passwordHash;
 	private String displayName;
+	@Column(length = 2048)
 	private String avatarUrl;
 	private boolean isActive;
+	@Column(nullable = false)
 	private Instant createdAt;
 	private Instant lastLoginAt;
 }

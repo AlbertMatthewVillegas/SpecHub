@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.example.server.auth.dto.ChangePasswordRequest;
 import com.example.server.services.AuthService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,7 +26,7 @@ public class AccountController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void changePassword(
 			@AuthenticationPrincipal UUID userId,
-			@RequestBody ChangePasswordRequest request) {
+			@Valid @RequestBody ChangePasswordRequest request) {
 		authService.changePassword(
 				userId,
 				request.currentPassword(),

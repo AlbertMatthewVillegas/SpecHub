@@ -27,9 +27,7 @@ function useLogin() {
       await authService.login(fields)
       navigate('/home')
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to log in. Please try again.')
     } finally {

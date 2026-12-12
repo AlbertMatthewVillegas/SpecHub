@@ -6,6 +6,7 @@ import authService from '../../services/authservice'
 function useGoogleAuthButton() {
   const navigate = useNavigate()
   const [error, setError] = useState('')
+  const [isSigningIn, setIsSigningIn] = useState(false)
 
   const handleSuccess = async (response: CredentialResponse) => {
     if (!response.credential) {
@@ -14,15 +15,16 @@ function useGoogleAuthButton() {
     }
 
     setError('')
+    setIsSigningIn(true)
     try {
       await authService.loginWithGoogle(response.credential)
       navigate('/dashboard')
     } catch (caughtError) {
-      setError(caughtError instanceof TypeError
-        ? 'Cannot reach the server. Check that the backend is running.'
-        : caughtError instanceof Error
+      setError(caughtError instanceof Error
           ? caughtError.message
           : 'Unable to complete Google sign-in.')
+    } finally {
+      setIsSigningIn(false)
     }
   }
 
@@ -30,7 +32,7 @@ function useGoogleAuthButton() {
     setError('Google sign-in was not completed.')
   }
 
-  return { error, handleSuccess, handleError }
+  return { error, isSigningIn, handleSuccess, handleError }
 }
 
 export default useGoogleAuthButton

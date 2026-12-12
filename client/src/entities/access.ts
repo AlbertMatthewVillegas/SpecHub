@@ -15,10 +15,26 @@ export interface User {
 
 export interface Group {
   id: UUID;
+  documentId: UUID;
   name: string;
   description?: string;
   createdById: UUID; // User
   createdAt: ISODateString;
+  role: Role | null; // the role its members get on the document (FR-8.4)
+}
+
+export interface GroupUser {
+  id: UUID;
+  email: string;
+  displayName: string;
+}
+
+export interface GroupMember {
+  userId: UUID;
+  email: string;
+  displayName: string;
+  addedById: UUID;
+  addedAt: ISODateString;
 }
 
 /** User ↔ Group (many-to-many). [inferred join] */
@@ -41,15 +57,33 @@ export interface DocumentRoleAssignment {
   grantedAt: ISODateString;
 }
 
+export interface DocumentAccessUser {
+  userId: UUID;
+  email: string;
+  displayName: string;
+  roles: Role[];
+  assignedRoles: Role[];
+  permissions: Permission[];
+  isOwner: boolean;
+}
+
+/** A user's request for a role on a document, decided by its owner (FR-8.10). */
 export interface AccessRequest {
   id: UUID;
   documentId: UUID;
   requesterId: UUID;
+  requesterEmail: string | null;
+  requesterName: string | null;
   requestedRole: Role;
   status: AccessRequestStatus;
-  decidedById?: UUID; // document owner
-  decidedAt?: ISODateString;
   createdAt: ISODateString;
+  decidedAt: ISODateString | null;
+}
+
+/** Whether the current user can open a document, and their newest request for it. */
+export interface OwnAccess {
+  hasAccess: boolean;
+  request: AccessRequest | null;
 }
 
 /** Role → permitted actions. [inferred] backs FR-6.7 / FR-8.5 / FR-8.11. */

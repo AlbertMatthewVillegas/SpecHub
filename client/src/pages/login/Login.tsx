@@ -1,5 +1,8 @@
 import { Link } from 'react-router'
 import GoogleAuthButton from '../../components/GoogleAuthButton/GoogleAuthButton'
+import authService from '../../services/authservice'
+import { FormError, FormSuccess, SubmitButtonContent } from '../components/FormConditionalContent'
+import PasswordInput from '../components/PasswordInput'
 import useLogin from './useLogin'
 
 function Login() {
@@ -29,6 +32,7 @@ function Login() {
           <span className="text-[10px] font-bold tracking-widest text-[#87977a]">WELCOME BACK</span>
           <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">Good to see you.</h2>
           <p className="mt-2 mb-7 text-sm text-[#8b878e]">Log in and get back to your good ideas.</p>
+          <FormSuccess className="mb-5 rounded-md bg-amber-50 p-3 text-sm text-amber-900" message={authService.hasSessionExpired() ? 'Your session has expired. Please log in again.' : ''} />
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="login-email">Email address</label>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="login-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />
@@ -36,10 +40,10 @@ function Login() {
               <label className="text-xs font-semibold text-[#48454b]" htmlFor="login-password">Password</label>
               <Link className="text-[11px] font-semibold text-[#547462]" to="/forgot-password">Forgot password?</Link>
             </div>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="current-password" id="login-password" name="password" onChange={handleChange('password')} placeholder="Enter your password" required type="password" value={fields.password} />
-            {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+            <PasswordInput className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="current-password" id="login-password" name="password" onChange={handleChange('password')} placeholder="Enter your password" required value={fields.password} />
+            <FormError className="text-xs text-red-700" message={error} />
             <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Logging in...' : 'Log in'} {!isSubmitting && <span aria-hidden="true">↗</span>}
+              <SubmitButtonContent isSubmitting={isSubmitting} label="Log in" showArrow submittingLabel="Logging in..." />
             </button>
           </form>
           <div className="my-6 flex items-center gap-3 text-[10px] text-[#aaa6ad] before:h-px before:flex-1 before:bg-[#eeecee] after:h-px after:flex-1 after:bg-[#eeecee]">or continue with</div>

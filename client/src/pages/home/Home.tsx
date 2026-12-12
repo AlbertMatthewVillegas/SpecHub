@@ -1,42 +1,15 @@
-import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
+import { FormSuccess } from '../components/FormConditionalContent'
+import Pagination from '../components/Pagination'
+import useNotice from '../components/useNotice'
 import authService from '../../services/authservice'
-import documentService, { type DocumentSummary } from '../../services/documentService'
+import HomeDocumentsSection from './HomeDocumentsSection'
+import useHome from './useHome'
 
 function Home() {
   const user = authService.getCurrentUser()
-  const userId = user?.id
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [loadError, setLoadError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    if (!userId) {
-      return
-    }
-
-    let isMounted = true
-    documentService.getDocuments()
-      .then((result) => {
-        if (isMounted) {
-          setDocuments(result)
-        }
-      })
-      .catch((error: unknown) => {
-        if (isMounted) {
-          setLoadError(error instanceof Error ? error.message : 'Unable to load your documents.')
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [userId])
+  const notice = useNotice()
+  const { documents, totalDocuments, totalPages, page, showPage, loadError, isLoading } = useHome(user?.id)
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -65,49 +38,29 @@ function Home() {
               A home for the documents you’re ready to bring to life.
             </p>
           </div>
-          <Link
-            className="inline-flex items-center gap-2 rounded-lg bg-[#26443c] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3831]"
-            to="/documents/new"
-          >
-            <span aria-hidden="true">＋</span>
-            Create new document
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              className="inline-flex items-center gap-2 rounded-lg bg-[#26443c] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3831]"
+              to="/documents/new"
+            >
+              <span aria-hidden="true">＋</span>
+              Create new document
+            </Link>
+          </div>
         </div>
 
-        <section aria-labelledby="documents-heading" className="mt-12">
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <h2 className="font-display text-xl font-semibold" id="documents-heading">Your documents</h2>
-            {!isLoading && <span className="text-xs text-[#8d8990]">{documents.length} {documents.length === 1 ? 'document' : 'documents'}</span>}
-          </div>
-          {loadError ? (
-            <p className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert">{loadError}</p>
-          ) : isLoading ? (
-            <p className="rounded-xl border border-black/10 bg-white p-8 text-sm text-[#77747b]">Loading your documents...</p>
-          ) : documents.length > 0 ? (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {documents.map((document) => (
-                <li className="rounded-2xl border border-black/10 bg-white p-6 shadow-[0_20px_60px_rgba(66,55,96,0.06)]" key={document.id}>
-                  <h3 className="font-display text-lg font-semibold">{document.title}</h3>
-                  {document.description && <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#77747b]">{document.description}</p>}
-                  <p className="mt-5 text-xs text-[#8d8990]">
-                    Created {new Date(document.createdAt).toLocaleDateString()}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="rounded-2xl border border-black/10 bg-white p-8 text-center shadow-[0_20px_60px_rgba(66,55,96,0.06)] sm:py-16">
-              <span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#e9e3fa] text-xl text-[#51466f]">✳</span>
-              <p className="mt-5 font-display text-xl font-semibold">Your documents will live here</p>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#77747b]">
-                Start with a new document and make this space your own.
-              </p>
-              <Link className="mt-6 inline-flex text-sm font-semibold text-[#34594c] hover:underline" to="/documents/new">
-                Create your first document <span className="ml-1" aria-hidden="true">↗</span>
-              </Link>
-            </div>
-          )}
-        </section>
+        <FormSuccess
+          className="mt-8 rounded-xl border border-[#cfe0c4] bg-[#f3f7ef] p-4 text-sm text-[#34594c]"
+          message={notice}
+        />
+        <HomeDocumentsSection
+          documents={documents}
+          isLoading={isLoading}
+          loadError={loadError}
+          totalDocuments={totalDocuments}
+          userId={user.id}
+        />
+        <Pagination isLoading={isLoading} label="Document pages" onChange={showPage} page={page} totalPages={totalPages} />
       </section>
     </main>
   )

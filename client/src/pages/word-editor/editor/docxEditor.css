@@ -1,0 +1,280 @@
+.docx-page {
+  --docx-margin-x: 72px;
+  --docx-margin-y: 72px;
+
+  position: relative;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 816px;
+  min-height: 1056px;
+  padding: var(--docx-margin-y) var(--docx-margin-x);
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 8px 30px rgb(0 0 0 / 6%);
+  font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
+  font-size: 11pt;
+  line-height: 1.5;
+  color: #1f1f1f;
+}
+
+@media (min-width: 640px) {
+  .docx-page {
+    --docx-margin-x: 96px;
+  }
+}
+
+.docx-placeholder {
+  position: absolute;
+  top: var(--docx-margin-y);
+  left: var(--docx-margin-x);
+  color: #a8a5ab;
+  pointer-events: none;
+  user-select: none;
+}
+
+.docx-paragraph {
+  margin: 0 0 8px;
+}
+
+.docx-h1 {
+  margin: 18px 0 8px;
+  font-size: 20pt;
+  font-weight: 600;
+  color: #1f3864;
+}
+
+.docx-h2 {
+  margin: 14px 0 6px;
+  font-size: 16pt;
+  font-weight: 600;
+  color: #2f5496;
+}
+
+.docx-h3 {
+  margin: 12px 0 4px;
+  font-size: 13pt;
+  font-weight: 600;
+  color: #1f3763;
+}
+
+.docx-h4 {
+  margin: 10px 0 4px;
+  font-size: 11pt;
+  font-weight: 600;
+  font-style: italic;
+  color: #2f5496;
+}
+
+.docx-quote {
+  margin: 8px 0 8px 12px;
+  border-left: 3px solid #c9c7cc;
+  padding-left: 14px;
+  color: #595959;
+  font-style: italic;
+}
+
+.docx-ul,
+.docx-ol {
+  margin: 0 0 8px;
+  padding-left: 28px;
+}
+
+.docx-ul {
+  list-style: disc;
+}
+
+.docx-ol {
+  list-style: decimal;
+}
+
+.docx-listitem {
+  margin: 2px 0;
+}
+
+.docx-nested-listitem {
+  list-style: none;
+}
+
+.docx-checklist {
+  padding-left: 4px;
+  list-style: none;
+}
+
+.docx-listitem-checked,
+.docx-listitem-unchecked {
+  position: relative;
+  margin: 2px 0;
+  padding-left: 26px;
+  list-style: none;
+  outline: none;
+}
+
+.docx-listitem-checked {
+  color: #8d8990;
+  text-decoration: line-through;
+}
+
+.docx-listitem-checked::before,
+.docx-listitem-unchecked::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #8d8990;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.docx-listitem-checked::before {
+  border-color: #26443c;
+  background-color: #26443c;
+}
+
+.docx-listitem-checked::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 5px;
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.docx-link {
+  color: #0563c1;
+  text-decoration: underline;
+}
+
+.docx-code {
+  display: block;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: #f4f3f1;
+  padding: 12px 14px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 10pt;
+  line-height: 1.45;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.docx-table {
+  margin: 10px 0;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.docx-table-cell,
+.docx-table-cell-header {
+  position: relative;
+  min-width: 60px;
+  border: 1px solid #bfbfbf;
+  padding: 4px 8px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.docx-table-cell-header {
+  background: #f2f2f2;
+  font-weight: 600;
+}
+
+.docx-table-cell .docx-paragraph,
+.docx-table-cell-header .docx-paragraph {
+  margin: 0;
+}
+
+.docx-table-selection *::selection {
+  background-color: transparent;
+}
+
+.docx-table-cell[data-lexical-table-cell-selected],
+.docx-table-cell-header[data-lexical-table-cell-selected],
+.docx-table-cell.selected,
+.docx-table-cell-header.selected {
+  background-color: #dbe7f5;
+}
+
+.docx-hr {
+  margin: 14px 0;
+  border: none;
+  border-top: 1px solid #bfbfbf;
+  cursor: pointer;
+}
+
+.docx-hr.selected {
+  outline: 2px solid #547462;
+}
+
+.docx-bold {
+  font-weight: 700;
+}
+
+.docx-italic {
+  font-style: italic;
+}
+
+.docx-underline {
+  text-decoration: underline;
+}
+
+.docx-strikethrough {
+  text-decoration: line-through;
+}
+
+.docx-underline-strikethrough {
+  text-decoration: underline line-through;
+}
+
+.docx-inline-code {
+  border-radius: 3px;
+  background: #f4f3f1;
+  padding: 1px 4px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 0.92em;
+}
+
+.docx-subscript {
+  vertical-align: sub;
+  font-size: 0.8em;
+}
+
+.docx-superscript {
+  vertical-align: super;
+  font-size: 0.8em;
+}
+
+.docx-highlight {
+  background: #fff2a8;
+}
+
+/* Briefly marks the block a compliance result points to. */
+.docx-compliance-flash {
+  animation: docx-compliance-flash 1.6s ease-out;
+  border-radius: 2px;
+}
+
+@keyframes docx-compliance-flash {
+  0%,
+  35% {
+    background-color: rgb(254 226 226);
+    box-shadow: 0 0 0 4px rgb(254 226 226);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docx-compliance-flash {
+    animation: none;
+  }
+}

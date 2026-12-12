@@ -3,6 +3,7 @@ package com.example.server.entities;
 import java.time.Instant;
 import java.util.UUID;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -23,13 +24,20 @@ import static com.example.server.entities.EntityEnums.ImportExportDirection;
 public class ImportExportRecord {
 	@Id
 	private UUID id;
+	@Column(nullable = false)
 	private UUID documentId;
 	private UUID commitId;
+	@Column(nullable = false)
 	private UUID userId;
 	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
 	private ImportExportDirection direction;
 	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
 	private FileFormat format;
+	@Column(length = 255)
+	private String fileName;
 	private Boolean isApprovedVersion;
+	@Column(nullable = false)
 	private Instant createdAt;
 }

@@ -1,6 +1,7 @@
 import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
 import ChangePasswordForm from './ChangePasswordForm'
+import LogoutButton from './LogoutButton'
 
 function Dashboard() {
   const user = authService.getCurrentUser()
@@ -16,7 +17,10 @@ function Dashboard() {
           <span className="grid size-8 place-items-center rounded-xl rounded-br-sm bg-[#c9ef9a] text-xl text-[#28443c]">s</span>
           spechub
         </Link>
-        <span className="text-sm font-semibold text-[#547462]">Your space</span>
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-semibold text-[#547462]">Your space</span>
+          <LogoutButton />
+        </div>
       </header>
 
       <section className="mx-auto w-[calc(100%-40px)] max-w-6xl py-12 sm:py-16">

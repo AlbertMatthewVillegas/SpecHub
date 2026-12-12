@@ -1,9 +1,11 @@
 import { Link } from 'react-router'
 import GoogleAuthButton from '../../components/GoogleAuthButton/GoogleAuthButton'
+import { FormError, FormSuccess, SubmitButtonContent } from '../components/FormConditionalContent'
+import PasswordInput from '../components/PasswordInput'
 import useRegister from './useRegister'
 
 function Register() {
-  const { fields, handleChange, handleSubmit, error, isSubmitting } = useRegister()
+  const { fields, handleChange, handleSubmit, error, notice, isSubmitting } = useRegister()
 
   return (
     <main className="grid min-h-screen bg-white md:grid-cols-[0.9fr_1.1fr]">
@@ -35,10 +37,11 @@ function Register() {
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-email">Email address</label>
             <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="email" id="register-email" name="email" onChange={handleChange('email')} placeholder="you@example.com" required type="email" value={fields.email} />
             <label className="text-xs font-semibold text-[#48454b]" htmlFor="register-password">Create a password</label>
-            <input className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" minLength={8} onChange={handleChange('password')} placeholder="At least 8 characters" required type="password" value={fields.password} />
-            {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+            <PasswordInput className="h-12 rounded-md border border-[#e8e6e8] px-3 text-sm outline-none placeholder:text-[#b0acb3] focus:border-[#8caa91] focus:ring-2 focus:ring-[#8caa91]/20" autoComplete="new-password" id="register-password" name="password" minLength={8} onChange={handleChange('password')} placeholder="At least 8 characters" required value={fields.password} />
+            <FormError className="text-xs text-red-700" message={error} />
+            <FormSuccess className="text-xs text-[#34594c]" message={notice} />
             <button className="mt-2 flex h-12 items-center justify-center gap-3 rounded-lg bg-[#26443c] text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Creating account...' : 'Create account'} {!isSubmitting && <span aria-hidden="true">↗</span>}
+              <SubmitButtonContent isSubmitting={isSubmitting} label="Create account" showArrow submittingLabel="Creating account..." />
             </button>
           </form>
           <div className="my-6 flex items-center gap-3 text-[10px] text-[#aaa6ad] before:h-px before:flex-1 before:bg-[#eeecee] after:h-px after:flex-1 after:bg-[#eeecee]">or sign up with</div>

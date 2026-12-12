@@ -1,42 +1,14 @@
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import authService from '../../services/authservice'
-import documentService from '../../services/documentService'
+import { FormError, SubmitButtonContent } from '../components/FormConditionalContent'
+import useCreateDocument from './useCreateDocument'
 
 function CreateDocument() {
   const user = authService.getCurrentUser()
-  const navigate = useNavigate()
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const { title, setTitle, description, setDescription, error, isSubmitting, handleSubmit } = useCreateDocument()
 
   if (!user) {
     return <Navigate to="/login" replace />
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmedTitle = title.trim()
-    if (!trimmedTitle) {
-      setError('Enter a document title to continue.')
-      return
-    }
-
-    setError('')
-    setIsSubmitting(true)
-    try {
-      await documentService.createDocument({
-        title: trimmedTitle,
-        description: description.trim(),
-      })
-      navigate('/home')
-    } catch (caughtError) {
-      setError(caughtError instanceof Error
-        ? caughtError.message
-        : 'Unable to create the document. Please try again.')
-      setIsSubmitting(false)
-    }
   }
 
   return (
@@ -91,13 +63,13 @@ function CreateDocument() {
             <p className="text-xs leading-5 text-[#8d8990]">
               Your document will be saved to your Spechub account.
             </p>
-            {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+            <FormError className="text-sm text-red-700" message={error} />
             <div className="flex flex-wrap justify-end gap-3 border-t border-[#efedf0] pt-5">
               <Link className="rounded-lg border border-[#e8e6e8] px-5 py-3 text-sm font-semibold text-[#48454b] transition hover:bg-[#f7f6f2]" to="/home">
                 Cancel
               </Link>
               <button className="rounded-lg bg-[#26443c] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1d3831] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting} type="submit">
-                {isSubmitting ? 'Creating...' : 'Create document'}
+                <SubmitButtonContent isSubmitting={isSubmitting} label="Create document" submittingLabel="Creating..." />
               </button>
             </div>
           </form>

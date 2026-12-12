@@ -8,20 +8,24 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PreRemove;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import static com.example.server.entities.EntityEnums.AuditAction;
 
+/** One link of the audit trail. It has no setters: entries are never changed (FR-7.2). */
 @Entity
 @Table(name = "audit_entries")
 @Getter
-@Setter
-@NoArgsConstructor
+@AllArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AuditEntry {
 	@Id
 	private UUID id;
@@ -39,4 +43,11 @@ public class AuditEntry {
 	private Instant occurredAt;
 	private String previousHash;
 	private String entryHash;
+
+	/** FR-7.2 (Must): Refuse to change or delete an entry; a database trigger does the same for other clients. */
+	@PreUpdate
+	@PreRemove
+	void assertImmutable() {
+		throw new IllegalStateException("Audit entries cannot be changed or deleted");
+	}
 }

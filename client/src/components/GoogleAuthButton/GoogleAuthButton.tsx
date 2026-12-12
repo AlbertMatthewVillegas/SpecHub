@@ -6,7 +6,7 @@ type GoogleAuthButtonProps = {
 }
 
 function GoogleAuthButton({ text }: GoogleAuthButtonProps) {
-  const { error, handleSuccess, handleError } = useGoogleAuthButton()
+  const { error, isSigningIn, handleSuccess, handleError } = useGoogleAuthButton()
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -19,6 +19,7 @@ function GoogleAuthButton({ text }: GoogleAuthButtonProps) {
         theme="outline"
         width="320"
       />
+      {isSigningIn && <p className="text-xs text-[#77747b]" role="status">Signing in with Google...</p>}
       {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
     </div>
   )

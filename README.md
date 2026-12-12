@@ -1,5 +1,32 @@
 # SpecHub
 
+## Running and testing
+
+1. Copy `server/.env.example` to `server/.env` and fill it in. Put `VITE_GOOGLE_CLIENT_ID` in `client/.env`. Neither file is committed.
+2. Server: `cd server && ./mvnw spring-boot:run` (Java 17 and PostgreSQL 16).
+3. Client: `cd client && npm install && npm run dev`.
+
+Tests: `cd server && ./mvnw test`. Docker must be running, because the API tests start their own PostgreSQL container. They use neither the development database nor `.env`.
+
+## API conventions
+
+Every error has the same JSON shape, whichever layer it comes from:
+
+```json
+{
+  "timestamp": "2026-12-12T05:57:25.734430Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Document title is required",
+  "path": "/api/documents/create",
+  "fieldErrors": [{ "field": "title", "message": "Document title is required" }]
+}
+```
+
+`fieldErrors` is empty unless request fields were invalid. 503 means that Google or the mail server cannot be reached.
+
+Documents, change requests and compliance check runs are listed one page at a time. They take `page` (from 0) and `size` (at most 100), and answer `{ items, page, size, totalItems, totalPages }`.
+
 ## Entity reference
 
 This document describes every JPA entity in `server/src/main/java/com/example/server/entities`.
@@ -12,7 +39,7 @@ The entity classes also use Lombok getters/setters and parameterless constructor
 |---|---|---|
 | `User` | `users` | `id: UUID`; `googleSubjectId: String`; `email: String`; `passwordHash: String`; `displayName: String`; `avatarUrl: String`; `isActive: boolean`; `createdAt: Instant`; `lastLoginAt: Instant` |
 | `PasswordResetToken` | `password_reset_tokens` | `id: UUID`; `tokenHash: String`; `user: User`; `createdAt: Instant`; `expiresAt: Instant` |
-| `Group` | `user_groups` | `id: UUID`; `name: String`; `description: String`; `createdById: UUID`; `createdAt: Instant` |
+| `Group` | `user_groups` | `id: UUID`; `documentId: UUID`; `name: String`; `description: String`; `createdById: UUID`; `createdAt: Instant` |
 | `GroupMembership` | `group_memberships` | `id: UUID`; `groupId: UUID`; `userId: UUID`; `addedById: UUID`; `addedAt: Instant` |
 | `DocumentRoleAssignment` | `document_role_assignments` | `id: UUID`; `documentId: UUID`; `role: Role`; `userId: UUID`; `groupId: UUID`; `grantedById: UUID`; `grantedAt: Instant` |
 | `AccessRequest` | `access_requests` | `id: UUID`; `documentId: UUID`; `requesterId: UUID`; `requestedRole: Role`; `status: AccessRequestStatus`; `decidedById: UUID`; `decidedAt: Instant`; `createdAt: Instant` |
@@ -60,6 +87,8 @@ The entity classes also use Lombok getters/setters and parameterless constructor
 | `AuditIntegrityCheck` | `audit_integrity_checks` | `id: UUID`; `runById: UUID`; `fromSequence: long`; `toSequence: long`; `isValid: boolean`; `firstBrokenSequence: Long`; `ranAt: Instant` |
 | `ImportExportRecord` | `import_export_records` | `id: UUID`; `documentId: UUID`; `commitId: UUID`; `userId: UUID`; `direction: ImportExportDirection`; `format: FileFormat`; `isApprovedVersion: Boolean`; `createdAt: Instant` |
 
+`audit_entries` is append-only. On startup the server adds database triggers that refuse changes and deletions, and the `audit_chain_head` table, which holds the newest entry's hash. Both are needed to check the audit trail. To clear a development database, drop and recreate it rather than deleting audit entries.
+
 ## Enumerations
 
 All enumerations are declared in `EntityEnums`.
@@ -79,9 +108,21 @@ All enumerations are declared in `EntityEnums`.
 | `DocumentBlockType` | `HEADING`, `CLAUSE`, `PARAGRAPH`, `TABLE` |
 | `FileFormat` | `DOCX`, `PDF`, `MARKDOWN`, `CSV` |
 | `AccessRequestStatus` | `PENDING`, `APPROVED`, `REJECTED` |
-| `AuditAction` | `SIGN_IN`, `EDIT`, `COMMIT`, `BRANCH_CREATE`, `BRANCH_RENAME`, `BRANCH_DELETE`, `TAG`, `RESTORE`, `CHANGE_REQUEST_OPEN`, `MERGE`, `APPROVAL`, `SET_APPROVED_VERSION`, `RULE_CHANGE`, `AI_CHECK`, `ROLE_CHANGE`, `GROUP_CHANGE`, `MEMBERSHIP_CHANGE`, `EXPORT` |
+| `AuditAction` | `SIGN_IN`, `EDIT`, `COMMIT`, `BRANCH_CREATE`, `BRANCH_RENAME`, `BRANCH_DELETE`, `TAG`, `RESTORE`, `CHANGE_REQUEST_OPEN`, `CHANGE_REQUEST_CLOSE`, `MERGE`, `APPROVAL`, `SET_APPROVED_VERSION`, `RULE_CHANGE`, `AI_CHECK`, `GATE_CHANGE`, `ROLE_CHANGE`, `GROUP_CHANGE`, `MEMBERSHIP_CHANGE`, `ACCESS_REQUEST`, `EXPORT` |
 | `ImportExportDirection` | `IMPORT`, `EXPORT` |
 | `ComplianceReportFormat` | `PDF`, `CSV` |
+
+Default document role permissions are seeded into `role_permissions` at startup.
+Existing mappings are preserved, and missing defaults are added:
+
+| Role | Default permissions |
+|---|---|
+| `AUTHOR`, `EDITOR` | `VIEW`, `EDIT`, `COMMIT`, `COMMENT` |
+| `REVIEWER` | `VIEW`, `COMMENT`, `APPROVE` |
+| `COMPLIANCE_OFFICER` | `VIEW`, `COMMENT`, `DEFINE_RULES`, `CONFIGURE_GATES`, `EXPORT_REPORTS` |
+| `QUALITY_MANAGER` | `VIEW`, `COMMENT`, `APPROVE`, `MERGE`, `SET_APPROVED_VERSION`, `EXPORT_REPORTS` |
+| `ADMINISTRATOR` | All permissions |
+| `AUDITOR` | `VIEW`, `EXPORT_REPORTS` |
 
 ## Supporting key class
 

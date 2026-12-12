@@ -14,12 +14,18 @@ import com.example.server.entities.PasswordResetToken;
 import com.example.server.entities.User;
 import com.example.server.repositories.PasswordResetTokenRepository;
 import com.example.server.repositories.UserRepository;
+import jakarta.mail.MessagingException;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +41,7 @@ public class PasswordResetService {
 	private static final int MAX_PASSWORD_BYTES = 72;
 	private static final long TOKEN_LIFETIME_MINUTES = 30;
 	private static final long REQUEST_COOLDOWN_MINUTES = 1;
+	private static final long MAIL_CHECK_LIFETIME_SECONDS = 60;
 
 	private final UserRepository users;
 	private final PasswordResetTokenRepository tokens;
@@ -42,6 +49,7 @@ public class PasswordResetService {
 	private final JavaMailSender mailSender;
 	private final String clientOrigin;
 	private final String mailFrom;
+	private volatile Instant mailServerCheckedAt = Instant.EPOCH;
 
 	public PasswordResetService(
 			UserRepository users,
@@ -56,6 +64,35 @@ public class PasswordResetService {
 		this.mailSender = mailSender;
 		this.clientOrigin = clientOrigin.replaceAll("/+$", "");
 		this.mailFrom = mailFrom;
+	}
+
+	/**
+	 * Refuses with 503 when the mail server is not set up, is down or rejects the sign-in, so the user is told instead of
+	 * waiting for an email that never comes. Call it before {@link #requestReset}, and whether or not the account exists:
+	 * a failure seen only for existing accounts would reveal them. Not transactional, so that no database connection is
+	 * held while the mail server is slow.
+	 */
+	public void requireMailServer() {
+		if (!(mailSender instanceof JavaMailSenderImpl sender)
+				|| mailServerCheckedAt.isAfter(Instant.now().minusSeconds(MAIL_CHECK_LIFETIME_SECONDS))) {
+			return;
+		}
+		if (sender.getHost() == null || sender.getHost().isBlank()) {
+			LOGGER.error("A password email was requested, but MAIL_HOST is not set");
+			throw mailUnavailable(null);
+		}
+		try {
+			sender.testConnection();
+			mailServerCheckedAt = Instant.now();
+		} catch (MessagingException exception) {
+			LOGGER.error("The mail server {} is unavailable", sender.getHost(), exception);
+			throw mailUnavailable(exception);
+		}
+	}
+
+	private static ResponseStatusException mailUnavailable(Exception cause) {
+		return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+				"We cannot send email right now, so no link was sent. Please try again later", cause);
 	}
 
 	@Transactional
@@ -106,18 +143,21 @@ public class PasswordResetService {
 		resetToken.setExpiresAt(now.plus(TOKEN_LIFETIME_MINUTES, ChronoUnit.MINUTES));
 		tokens.save(resetToken);
 
+		String action = user.getPasswordHash() == null ? "set" : "reset";
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(mailFrom);
 		message.setTo(user.getEmail());
-		message.setSubject("Reset your Spechub password");
-		message.setText("We received a request to reset your Spechub password.\n\n"
+		message.setSubject((user.getPasswordHash() == null ? "Set" : "Reset") + " your Spechub password");
+		message.setText("We received a request to " + action + " your Spechub password.\n\n"
 				+ "Use this link within 30 minutes to choose a new password:\n"
 				+ clientOrigin + "/reset-password?token=" + rawToken
 				+ "\n\nIf you did not request this, you can ignore this email.");
 		try {
 			mailSender.send(message);
 		} catch (MailException exception) {
+			// Not reported to the caller, who would learn that the account exists. The next request checks the server again.
 			tokens.delete(resetToken);
+			mailServerCheckedAt = Instant.EPOCH;
 			LOGGER.error("Unable to send password reset email", exception);
 		}
 	}
@@ -150,9 +190,15 @@ public class PasswordResetService {
 		return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset link");
 	}
 
-	public record Request(String email) {
+	public record Request(
+			@NotBlank(message = "Email is required")
+			@Email(message = "A valid email address is required")
+			@Size(max = 254, message = "Email must be no more than 254 characters") String email) {
 	}
 
-	public record Confirmation(String token, String newPassword) {
+	public record Confirmation(
+			@NotBlank(message = "Reset token is required") String token,
+			@NotNull(message = "New password is required")
+			@Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters") String newPassword) {
 	}
 }
