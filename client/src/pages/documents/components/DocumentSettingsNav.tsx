@@ -1,10 +1,11 @@
-import { FileCheck, GitPullRequestArrow, ScrollText, Users } from 'lucide-react'
+import { FileCheck, GitPullRequestArrow, ScrollText, Sparkles, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import type { DocumentSettingsSection } from '../documentSettingsSections'
 
 const links = {
   access: { label: 'Access', Icon: Users },
   'merge-gates': { label: 'Merge gates', Icon: GitPullRequestArrow },
+  ai: { label: 'AI features', Icon: Sparkles },
   audit: { label: 'Audit log', Icon: ScrollText },
   reports: { label: 'Reports', Icon: FileCheck },
 }

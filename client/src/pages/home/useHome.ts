@@ -4,6 +4,7 @@ import documentService, { type DocumentSummary } from '../../services/documentSe
 
 function useHome(userId: string | undefined) {
   const [page, setPage] = useState(0)
+  const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState<Page<DocumentSummary> | null>(null)
   const [loadError, setLoadError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -34,12 +35,18 @@ function useHome(userId: string | undefined) {
     return () => {
       isMounted = false
     }
-  }, [userId, page])
+  }, [userId, page, reloadCount])
 
   function showPage(nextPage: number) {
     setLoadError('')
     setIsLoading(true)
     setPage(nextPage)
+  }
+
+  /** Loads the page again after one of its documents was deleted, or the page before if that was its only one. */
+  function reloadAfterDelete() {
+    setReloadCount((count) => count + 1)
+    showPage(page > 0 && result?.items.length === 1 ? page - 1 : page)
   }
 
   return {
@@ -48,6 +55,7 @@ function useHome(userId: string | undefined) {
     totalPages: result?.totalPages ?? 0,
     page,
     showPage,
+    reloadAfterDelete,
     loadError,
     isLoading,
   }

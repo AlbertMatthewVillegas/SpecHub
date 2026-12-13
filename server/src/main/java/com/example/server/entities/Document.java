@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "documents")
@@ -35,4 +36,8 @@ public class Document {
 	private Instant createdAt;
 	@Column(nullable = false)
 	private Instant updatedAt;
+	/** NFR-SEC.7: administrators can turn AI features off, so that none of the document's text is sent to the AI. */
+	@ColumnDefault("true")
+	@Column(nullable = false)
+	private boolean aiEnabled = true;
 }

@@ -9,6 +9,7 @@ type HomeDocumentsSectionProps = {
   userId: string
   loadError: string
   isLoading: boolean
+  onDeleted: (document: DocumentSummary) => void
 }
 
 type DocumentCountProps = {
@@ -29,7 +30,7 @@ function DocumentCount({ count, isLoading }: DocumentCountProps) {
   return <span className="text-xs text-[#8d8990]">{count} {label}</span>
 }
 
-function DocumentContent({ documents, userId, loadError, isLoading }: HomeDocumentsSectionProps) {
+function DocumentContent({ documents, userId, loadError, isLoading, onDeleted }: HomeDocumentsSectionProps) {
   if (loadError) {
     return <p className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert">{loadError}</p>
   }
@@ -37,7 +38,7 @@ function DocumentContent({ documents, userId, loadError, isLoading }: HomeDocume
     return <p className="rounded-xl border border-black/10 bg-white p-8 text-sm text-[#77747b]">Loading your documents...</p>
   }
   if (documents.length > 0) {
-    return <DocumentList documents={documents} userId={userId} />
+    return <DocumentList documents={documents} onDeleted={onDeleted} userId={userId} />
   }
 
   return (

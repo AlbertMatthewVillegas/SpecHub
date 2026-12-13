@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { DocumentSummary } from '../../services/documentService'
+import DeleteDocumentButton from './DeleteDocumentButton'
 import DocumentOptionsButton from './DocumentOptionsButton'
 import DocumentDescription from './DocumentDescription'
 import ComplianceManagementButton from '../compliance/ComplianceManagementButton'
@@ -8,9 +9,10 @@ import useComplianceManagementAccess from '../compliance/useComplianceManagement
 type DocumentListProps = {
   documents: DocumentSummary[]
   userId: string
+  onDeleted: (document: DocumentSummary) => void
 }
 
-function DocumentList({ documents, userId }: DocumentListProps) {
+function DocumentList({ documents, userId, onDeleted }: DocumentListProps) {
   const complianceAccess = useComplianceManagementAccess()
   const managedDocumentIds = new Set(complianceAccess.documents.map((document) => document.id))
 
@@ -39,7 +41,10 @@ function DocumentList({ documents, userId }: DocumentListProps) {
                   <p className="mt-1 text-xs font-semibold text-[#547462]">Shared with you</p>
                 )}
               </div>
-              <DocumentOptionsButton documentId={document.id} />
+              <div className="flex shrink-0 items-center gap-2">
+                <DocumentOptionsButton documentId={document.id} />
+                {document.ownerId === userId && <DeleteDocumentButton document={document} onDeleted={onDeleted} />}
+              </div>
             </div>
             <DocumentDescription description={document.description} />
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

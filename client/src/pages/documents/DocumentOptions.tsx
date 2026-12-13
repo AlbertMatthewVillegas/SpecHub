@@ -4,6 +4,7 @@ import authService from '../../services/authservice'
 import AuditLogSection from '../audit/AuditLogSection'
 import ComplianceReportSection from '../audit/ComplianceReportSection'
 import MergeGateSettings from '../merge-gates/MergeGateSettings'
+import AiSettings from './components/AiSettings'
 import AccessRequestPanel from './components/AccessRequestPanel'
 import DocumentSettingsNav from './components/DocumentSettingsNav'
 import RequestDocumentAccessForm from './components/RequestDocumentAccessForm'
@@ -55,6 +56,7 @@ function DocumentOptions() {
           <div className="mt-10 grid items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
             <DocumentSettingsNav current={section} sections={sections} />
             {section === 'merge-gates' && <MergeGateSettings documentId={documentId} key={documentId} />}
+            {section === 'ai' && <AiSettings canManage={access.canManage} documentId={documentId} key={documentId} />}
             {section === 'audit' && <AuditLogSection documentId={documentId} key={documentId} />}
             {section === 'reports' && <ComplianceReportSection documentId={documentId} key={documentId} />}
             {section === 'access' && (
