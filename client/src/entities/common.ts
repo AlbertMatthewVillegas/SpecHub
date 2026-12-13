@@ -97,4 +97,5 @@ export type AuditAction =
   | "GROUP_CHANGE"
   | "MEMBERSHIP_CHANGE"
   | "ACCESS_REQUEST"
-  | "EXPORT";
+  | "EXPORT"
+  | "DOCUMENT_DELETE";

@@ -132,6 +132,7 @@ function isDocumentSummary(value: unknown): value is DocumentSummary {
 
 const errorMessages: Record<string, Partial<Record<number, string>>> = {
   'create document': { 400: 'Please provide a valid document title and description.' },
+  'delete document': { 403: 'Only the document’s owner can delete it.' },
   'save document': {
     400: 'This version could not be saved. Check the change description and try again.',
     409: 'Someone saved a newer version of this document. Your changes are kept as a draft; reload to see the latest version.',
@@ -318,6 +319,10 @@ const documentService = {
       body: JSON.stringify(input),
     })
     return parseDocumentResponse(response)
+  },
+  /** Permanently deletes a document and its history. Only its owner may. */
+  async deleteDocument(documentId: UUID): Promise<void> {
+    await requestDocuments(documentPath(documentId, ''), 'delete document', { method: 'DELETE' })
   },
   /** FR-1.1 (Must): Get a branch's current content; the default branch when none is given. */
   async getDocumentContent(

@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.server.audit.AuditContext;
 import com.example.server.audit.AuditEvent;
 import com.example.server.audit.AuditLog;
 import com.example.server.documents.content.ClauseNumbering;
@@ -198,6 +199,24 @@ public class DocumentService {
 				.commit(commitId)
 				.target("BRANCH", branchId));
 		return DocumentResponse.from(savedDocument);
+	}
+
+	/**
+	 * Permanently delete a document. Only its owner may, not other administrators. The database deletes everything that
+	 * belongs to the document with it (see {@link com.example.server.config.SchemaConstraintInitializer}); its audit
+	 * entries are kept (FR-7.2).
+	 */
+	@Transactional
+	public void deleteDocument(UUID actorId, UUID documentId) {
+		requireAuthenticated(actorId);
+		AuditContext.setDocument(documentId);
+		Document document = findDocument(documentId);
+		if (!actorId.equals(document.getOwnerId())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the document's owner can delete it");
+		}
+		auditLog.record(AuditEvent.of(actorId, AuditAction.DOCUMENT_DELETE, documentId,
+				"Deleted the document \"" + document.getTitle() + "\""));
+		documents.delete(document);
 	}
 
 	/** FR-8.3 (Must): The documents the user owns or has a role on, directly or through a group, last changed first. */

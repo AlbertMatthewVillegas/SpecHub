@@ -1,15 +1,24 @@
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { FormSuccess } from '../components/FormConditionalContent'
 import Pagination from '../components/Pagination'
 import useNotice from '../components/useNotice'
 import authService from '../../services/authservice'
+import type { DocumentSummary } from '../../services/documentService'
 import HomeDocumentsSection from './HomeDocumentsSection'
 import useHome from './useHome'
 
 function Home() {
   const user = authService.getCurrentUser()
   const notice = useNotice()
-  const { documents, totalDocuments, totalPages, page, showPage, loadError, isLoading } = useHome(user?.id)
+  const navigate = useNavigate()
+  const {
+    documents, totalDocuments, totalPages, page, showPage, reloadAfterDelete, loadError, isLoading,
+  } = useHome(user?.id)
+
+  function handleDeleted(document: DocumentSummary) {
+    reloadAfterDelete()
+    navigate('/home', { replace: true, state: { notice: `“${document.title}” was deleted.` } })
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -57,6 +66,7 @@ function Home() {
           documents={documents}
           isLoading={isLoading}
           loadError={loadError}
+          onDeleted={handleDeleted}
           totalDocuments={totalDocuments}
           userId={user.id}
         />

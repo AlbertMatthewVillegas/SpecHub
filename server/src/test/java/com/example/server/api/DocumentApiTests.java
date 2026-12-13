@@ -25,6 +25,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -97,6 +98,7 @@ class DocumentApiTests extends ApiTestSupport {
 	@ValueSource(strings = {
 			"GET /api/documents",
 			"POST /api/documents/create",
+			"DELETE /api/documents/00000000-0000-0000-0000-000000000001",
 			"GET /api/documents/00000000-0000-0000-0000-000000000001/content",
 			"PUT /api/documents/00000000-0000-0000-0000-000000000001/blocks",
 			"GET /api/version-control/branches",
@@ -145,14 +147,8 @@ class DocumentApiTests extends ApiTestSupport {
 	void updateDocumentBlocks_reviewerRole_returns403() throws Exception {
 		JsonNode document = createDocument(newUser(), "Reviewed plan");
 		User reviewer = newUser();
-		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
-		assignment.setId(UUID.randomUUID());
-		assignment.setDocumentId(UUID.fromString(document.get("id").asString()));
-		assignment.setUserId(reviewer.getId());
-		assignment.setRole(Role.REVIEWER);
-		assignment.setGrantedAt(Instant.now());
-		roleAssignments.save(assignment);
 		String id = document.get("id").asString();
+		assignRole(UUID.fromString(id), reviewer, Role.REVIEWER);
 
 		mvc.perform(as(reviewer, get("/api/documents/{id}/content", id))).andExpect(status().isOk());
 		mvc.perform(as(reviewer, json(put("/api/documents/{id}/blocks", id), "{\"rationale\":\"Sneak in\",\"blocks\":[]}")))
@@ -238,17 +234,72 @@ class DocumentApiTests extends ApiTestSupport {
 				.andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
 	}
 
-	/** No feature deletes documents yet; this checks that the database would not leave orphans behind. */
 	@Test
-	void database_deletesADocumentsBranchesAndCommitsWithIt() throws Exception {
+	void deleteDocument_owner_returns204AndDeletesWhatBelongsToItButNotItsAuditEntries() throws Exception {
 		User owner = newUser();
 		UUID id = UUID.fromString(createDocument(owner, "Short-lived plan").get("id").asString());
+		UUID otherId = UUID.fromString(createDocument(owner, "Lasting plan").get("id").asString());
+		mvc.perform(as(owner, json(put("/api/documents/{id}/blocks", id),
+						"{\"rationale\":\"Add scope\",\"blocks\":[{\"type\":\"PARAGRAPH\",\"text\":\"Scope\"}]}")))
+				.andExpect(status().isOk());
+		mvc.perform(as(owner, json(post("/api/documents/{id}/comments", id), "{\"body\":\"Too short\"}")))
+				.andExpect(status().isCreated());
+		mvc.perform(as(owner, json(put("/api/documents/{id}/drafts", id), "{\"state\":\"{}\"}")))
+				.andExpect(status().isOk());
+		assignRole(id, newUser(), Role.EDITOR);
 
-		jdbc.update("delete from documents where id = ?", id);
+		mvc.perform(as(owner, delete("/api/documents/{id}", id))).andExpect(status().isNoContent());
 
 		assertFalse(documents.existsById(id));
-		assertTrue(branches.findAllByDocumentId(id).isEmpty());
-		assertTrue(commits.findAllByDocumentId(id).isEmpty());
+		for (String table : new String[] {
+				"branches", "commits", "comments", "draft_snapshots", "document_role_assignments"}) {
+			assertEquals(0, jdbc.queryForObject(
+					"select count(*) from " + table + " where document_id = ?", Integer.class, id), table);
+		}
+		assertEquals(1, countDeletions(id, "SUCCESS"));
+		assertTrue(documents.existsById(otherId));
+		assertEquals(1, branches.findAllByDocumentId(otherId).size());
+		mvc.perform(as(owner, get("/api/documents/{id}/content", id))).andExpect(status().isNotFound());
+		mvc.perform(as(owner, delete("/api/documents/{id}", id))).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void deleteDocument_administratorWhoIsNotTheOwner_returns403AndIsRecorded() throws Exception {
+		UUID id = UUID.fromString(createDocument(newUser(), "Protected plan").get("id").asString());
+		User administrator = newUser();
+		assignRole(id, administrator, Role.ADMINISTRATOR);
+
+		mvc.perform(as(administrator, delete("/api/documents/{id}", id)))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message").value("Only the document's owner can delete it"));
+
+		assertTrue(documents.existsById(id));
+		assertEquals(1, countDeletions(id, "DENIED"));
+	}
+
+	@Test
+	void deleteDocument_unrelatedUser_returns403() throws Exception {
+		UUID id = UUID.fromString(createDocument(newUser(), "Private plan").get("id").asString());
+
+		mvc.perform(as(newUser(), delete("/api/documents/{id}", id))).andExpect(status().isForbidden());
+
+		assertTrue(documents.existsById(id));
+	}
+
+	private int countDeletions(UUID documentId, String result) {
+		return jdbc.queryForObject(
+				"select count(*) from audit_entries where document_id = ? and action = 'DOCUMENT_DELETE' and result = ?",
+				Integer.class, documentId, result);
+	}
+
+	private void assignRole(UUID documentId, User user, Role role) {
+		DocumentRoleAssignment assignment = new DocumentRoleAssignment();
+		assignment.setId(UUID.randomUUID());
+		assignment.setDocumentId(documentId);
+		assignment.setUserId(user.getId());
+		assignment.setRole(role);
+		assignment.setGrantedAt(Instant.now());
+		roleAssignments.save(assignment);
 	}
 
 	private int countDocuments(User owner) {

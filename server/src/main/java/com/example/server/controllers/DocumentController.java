@@ -63,6 +63,15 @@ public class DocumentController {
 		return documentService.createDocument(ownerId, request);
 	}
 
+	@DeleteMapping("/{documentId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Audited(AuditAction.DOCUMENT_DELETE)
+	public void deleteDocument(
+			@AuthenticationPrincipal UUID actorId,
+			@PathVariable UUID documentId) {
+		documentService.deleteDocument(actorId, documentId);
+	}
+
 	@GetMapping("/{documentId}/content")
 	public DocumentContentResponse getDocumentContent(
 			@AuthenticationPrincipal UUID actorId,
