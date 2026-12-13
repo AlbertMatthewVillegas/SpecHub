@@ -23,9 +23,18 @@ Every error has the same JSON shape, whichever layer it comes from:
 }
 ```
 
-`fieldErrors` is empty unless request fields were invalid. 503 means that Google or the mail server cannot be reached.
+`fieldErrors` is empty unless request fields were invalid. 503 means that Google, the mail server or the AI service cannot be reached.
 
 Documents, change requests and compliance check runs are listed one page at a time. They take `page` (from 0) and `size` (at most 100), and answer `{ items, page, size, totalItems, totalPages }`.
+
+## AI features
+
+Set `GEMINI_API_KEY` in `server/.env` to turn these on; `GEMINI_MODEL` is optional. The key stays on the server.
+
+- **AI edit** (EDIT permission): select text in the editor, then review the suggestion before it replaces the text. Only the selection and the instruction are sent to Google Gemini.
+- **AI check** (DEFINE_RULES permission): in the editor, under **Check compliance**. Sends the document's text and enabled rules. Findings are advice: they are not saved and never affect merge gates.
+
+Administrators can turn both off for a document in **Document settings > AI features**. Each use is recorded in the audit log, without the text.
 
 ## Entity reference
 
@@ -49,7 +58,7 @@ The entity classes also use Lombok getters/setters and parameterless constructor
 
 | Entity | Table | Fields |
 |---|---|---|
-| `Document` | `documents` | `id: UUID`; `title: String`; `ownerId: UUID`; `defaultBranchId: UUID`; `approvedCommitId: UUID`; `createdAt: Instant`; `updatedAt: Instant` |
+| `Document` | `documents` | `id: UUID`; `title: String`; `ownerId: UUID`; `defaultBranchId: UUID`; `approvedCommitId: UUID`; `createdAt: Instant`; `updatedAt: Instant`; `aiEnabled: boolean` |
 | `Branch` | `branches` | `id: UUID`; `documentId: UUID`; `name: String`; `headCommitId: UUID`; `createdById: UUID`; `createdAt: Instant`; `isDeleted: boolean` |
 | `BranchProtection` | `branch_protections` | `id: UUID`; `branchId: UUID`; `requiredApprovals: int`; `requiredApproverRoles: List<Role>`; `allowedApproverGroupIds: List<UUID>`; `allowedMergerGroupIds: List<UUID>`; `requireGatingChecksPass: boolean`; `invalidateApprovalsOnNewCommit: boolean`; `updatedById: UUID`; `updatedAt: Instant` |
 | `Commit` | `commits` | `id: UUID`; `documentId: UUID`; `branchId: UUID`; `parentCommitIds: List<UUID>`; `authorId: UUID`; `rationale: String`; `isRestore: boolean`; `restoredFromCommitId: UUID`; `isApproved: boolean`; `contentHash: String`; `createdAt: Instant` |

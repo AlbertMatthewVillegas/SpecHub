@@ -180,7 +180,7 @@ export class DocumentRequestError extends Error {
   }
 }
 
-async function requestDocuments(path: string, action: string, init?: RequestInit): Promise<Response> {
+export async function requestDocuments(path: string, action: string, init?: RequestInit): Promise<Response> {
   const token = authService.getAccessToken()
   if (!token) {
     authService.notifySessionExpired()
@@ -200,7 +200,7 @@ async function requestDocuments(path: string, action: string, init?: RequestInit
   return response
 }
 
-function jsonRequest(method: string, body?: unknown): RequestInit {
+export function jsonRequest(method: string, body?: unknown): RequestInit {
   return body === undefined
     ? { method }
     : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }

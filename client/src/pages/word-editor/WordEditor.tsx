@@ -15,16 +15,22 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react'
 import type { EditorState, LexicalEditor } from 'lexical'
 import authService from '../../services/authservice'
 import ProposeChangesDialog from '../change-requests/ProposeChangesDialog'
 import RequestDocumentAccessForm from '../documents/components/RequestDocumentAccessForm'
+import AiEditPanel from './ai/AiEditPanel'
+import useAiEdit from './ai/useAiEdit'
+import useAiStatus from './ai/useAiStatus'
 import CommentsPanel from './comments/CommentsPanel'
 import useDocumentComments, { toThreads } from './comments/useDocumentComments'
 import CollaboratorList from './collaboration/CollaboratorList'
+import AiComplianceCheck from './compliance/AiComplianceCheck'
 import CompliancePanel from './compliance/CompliancePanel'
+import useAiComplianceCheck from './compliance/useAiComplianceCheck'
 import useDraftComplianceCheck from './compliance/useDraftComplianceCheck'
 import useDocumentSession, {
   forgetLocalDraft,
@@ -228,6 +234,9 @@ function WordEditorWorkspace({
   const session = useDocumentSession(documentId, userId, editorRef, view, cursorsContainerRef, reload)
   const comments = useDocumentComments(documentId, editorRef, session)
   const compliance = useDraftComplianceCheck(documentId, editorRef)
+  const aiStatus = useAiStatus(documentId)
+  const aiEdit = useAiEdit(documentId, editorRef)
+  const aiCompliance = useAiComplianceCheck(documentId, editorRef)
   const [isSaveOpen, setIsSaveOpen] = useState(false)
   const [isRestoreOpen, setIsRestoreOpen] = useState(false)
   const [isRestoring, setIsRestoring] = useState(false)
@@ -244,6 +253,9 @@ function WordEditorWorkspace({
   const permissions = content?.permissions ?? []
   const canCommit = permissions.includes('COMMIT')
   const canApprove = permissions.includes('SET_APPROVED_VERSION')
+  const isAiAvailable = aiStatus !== null && aiStatus.configured && aiStatus.enabled
+  const canUseAiEdit = isAiAvailable && permissions.includes('EDIT') && !isViewingVersion
+  const canUseAiCheck = isAiAvailable && permissions.includes('DEFINE_RULES')
   const isOnDefaultBranch = !content || content.branchId === content.document.defaultBranchId
   const changeRequestsLink = `/documents/${encodeURIComponent(documentId)}/change-requests`
   const shownMessage = restoreError ?? message ?? notice
@@ -261,10 +273,12 @@ function WordEditorWorkspace({
 
   const { handleEditorChange } = session
   const { markDocumentChanged } = compliance
+  const { markDocumentChanged: markAiCheckChanged } = aiCompliance
   const handleChange = useCallback((editorState: EditorState, tags: Set<string>) => {
     handleEditorChange(editorState, tags)
     markDocumentChanged()
-  }, [handleEditorChange, markDocumentChanged])
+    markAiCheckChanged()
+  }, [handleEditorChange, markAiCheckChanged, markDocumentChanged])
 
   async function handleSave(rationale: string) {
     const saved = await session.saveVersion(rationale)
@@ -274,25 +288,36 @@ function WordEditorWorkspace({
     return saved
   }
 
+  function startAiEdit() {
+    comments.close()
+    compliance.close()
+    setHistoryOpen(false)
+    aiEdit.start()
+  }
+
   function openComments() {
+    aiEdit.close()
     compliance.close()
     setHistoryOpen(false)
     comments.open()
   }
 
   function startComment() {
+    aiEdit.close()
     compliance.close()
     setHistoryOpen(false)
     comments.startComment()
   }
 
   function runCompliance() {
+    aiEdit.close()
     comments.close()
     setHistoryOpen(false)
     void compliance.runCheck()
   }
 
   function toggleHistory() {
+    aiEdit.close()
     comments.close()
     compliance.close()
     setHistoryOpen(!isHistoryOpen)
@@ -435,6 +460,12 @@ function WordEditorWorkspace({
               Propose changes
             </button>
           )}
+          {canUseAiEdit && (
+            <button className={headerButton} disabled={!isReady} onClick={startAiEdit} title="Edit the selected text with AI" type="button">
+              <Sparkles aria-hidden="true" size={16} />
+              AI edit
+            </button>
+          )}
           <button className={headerButton} disabled={!isReady} onClick={startComment} title="Comment on the selected text" type="button">
             <MessageSquarePlus aria-hidden="true" size={16} />
             Comment
@@ -570,6 +601,7 @@ function WordEditorWorkspace({
           )}
         </section>
         {comments.state.isOpen && <CommentsPanel comments={comments} />}
+        {aiEdit.state.isOpen && <AiEditPanel aiEdit={aiEdit} />}
         {isHistoryOpen && (
           <HistoryPanel
             approvedCommitId={content?.approvedCommitId ?? null}
@@ -587,6 +619,7 @@ function WordEditorWorkspace({
         )}
         {isComplianceOpen && (
           <CompliancePanel
+            aiCheck={canUseAiCheck && <AiComplianceCheck aiCheck={aiCompliance} />}
             documentId={documentId}
             onClose={compliance.close}
             onRecheck={runCompliance}

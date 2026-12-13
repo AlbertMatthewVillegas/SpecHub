@@ -158,7 +158,7 @@ Sessions are kept in the server's memory. After a restart, connected editors rec
 | Implemented | `rerunChecks()` | FR-5.7 | Document users with the COMMENT permission (every role except Auditor) can rerun a prior commit/change-request check on demand. The run must belong to the requested document. |
 | Implemented | `checkDraft()` | FR-5.5, FR-5.7 | `POST /api/compliance/documents/{documentId}/checks/draft` evaluates unsaved editor blocks (heading, paragraph, clause, table) against the document's enabled rules, using the same evaluators as commits. Results give the block index, character range, and explanation. Draft checks are not saved; the recorded runs remain those on commits and change requests. |
 
-AI-assisted advisory checks and human confirmation are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed. Every compliance endpoint is nested under `/api/compliance/documents/{documentId}`, apart from `GET /api/compliance/managed-documents`.
+`AiService` adds AI-assisted editing and an on-demand AI compliance check under `/api/documents/{documentId}/ai` (NFR-SEC.7). Its findings are advice on the current draft and are not saved; the `AI_ADVISORY` rule type and human confirmation of AI results are not implemented. Compliance rules are document-scoped; organization-wide rules are not exposed. Every compliance endpoint is nested under `/api/compliance/documents/{documentId}`, apart from `GET /api/compliance/managed-documents`.
 
 ## MergeGateService
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AlertTriangle, CheckCircle2, LocateFixed, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import type { DraftComplianceCheckResultItem } from '../../../services/complianceService'
@@ -9,6 +10,8 @@ type CompliancePanelProps = {
   onClose: () => void
   onRecheck: () => void
   onReveal: (result: DraftComplianceCheckResultItem) => void
+  /** The AI check, for those who may run it. */
+  aiCheck?: ReactNode
 }
 
 const EXCERPT_CONTEXT = 40
@@ -33,7 +36,7 @@ function getExcerpt(text: string, start: number | null, end: number | null) {
   }
 }
 
-function CompliancePanel({ documentId, state, onClose, onRecheck, onReveal }: CompliancePanelProps) {
+function CompliancePanel({ documentId, state, onClose, onRecheck, onReveal, aiCheck }: CompliancePanelProps) {
   const { report, blocks, isChecking, error, isStale } = state
   const results = report
     ? [...report.results].sort((left, right) => resultRank(left) - resultRank(right))
@@ -167,6 +170,8 @@ function CompliancePanel({ documentId, state, onClose, onRecheck, onReveal }: Co
             )}
           </>
         )}
+
+        {aiCheck}
       </div>
 
       <p className="shrink-0 border-t border-black/10 px-4 py-2.5 text-[11px] leading-4 text-[#8d8990]">

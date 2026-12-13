@@ -4,14 +4,8 @@ import complianceService, {
   type DraftComplianceCheckReport,
   type DraftComplianceCheckResultItem,
 } from '../../../services/complianceService'
-import {
-  $extractComplianceBlocks,
-  $selectComplianceRange,
-  type ExtractedComplianceBlock,
-} from './complianceBlocks'
-
-const FLASH_CLASS = 'docx-compliance-flash'
-const FLASH_MS = 1600
+import { $extractComplianceBlocks, type ExtractedComplianceBlock } from './complianceBlocks'
+import revealBlock from './revealBlock'
 
 export type DraftComplianceCheckState = {
   isOpen: boolean
@@ -83,25 +77,7 @@ function useDraftComplianceCheck(documentId: string, editorRef: RefObject<Lexica
     if (!editor || !extracted) {
       return
     }
-
-    editor.update(() => {
-      $selectComplianceRange(extracted, result.locationStart, result.locationEnd)
-    }, {
-      onUpdate: () => {
-        const element = editor.getElementByKey(extracted.nodeKey)
-        if (!element) {
-          return
-        }
-        element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        element.classList.remove(FLASH_CLASS)
-        // Restart the animation when the same block is revealed twice in a row.
-        void element.offsetWidth
-        element.classList.add(FLASH_CLASS)
-        window.clearTimeout(flashTimeoutRef.current)
-        flashTimeoutRef.current = window.setTimeout(() => element.classList.remove(FLASH_CLASS), FLASH_MS)
-      },
-    })
-    editor.focus()
+    revealBlock(editor, extracted, result.locationStart, result.locationEnd, flashTimeoutRef)
   }, [editorRef, state.blocks])
 
   return { state, runCheck, markDocumentChanged, close, revealResult }
